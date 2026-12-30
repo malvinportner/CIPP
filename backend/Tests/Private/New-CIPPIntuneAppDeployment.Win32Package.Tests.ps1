@@ -14,6 +14,7 @@ BeforeAll {
     function Set-CIPPAssignedApplication { [CmdletBinding()] param($GroupName, $ExcludeGroup, $ExcludeGroupIds, $ExcludeGroupNames, $Intent, $AppType, $ApplicationId, $TenantFilter, $GroupIds, $AssignmentMode, $AssignmentDirection, $APIName, $Headers, $AssignmentFilterName, $AssignmentFilterType) }
 
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Get-CIPPAppPackageSettingsHash.ps1')
+    . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Find-CIPPAssignmentFilter.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/New-CIPPIntuneAppDeployment.ps1')
 
     $script:Tenant = 'contoso.onmicrosoft.com'
@@ -45,6 +46,7 @@ Describe 'New-CIPPIntuneAppDeployment uploaded Win32 packages' {
         Mock -CommandName Add-CIPPWin32LobAppContent -MockWith { '1' }
         Mock -CommandName New-CIPPAzStorageRequest -MockWith { [pscustomobject]@{ Bytes = [System.Text.Encoding]::UTF8.GetBytes($script:Metadata) } }
         Mock -CommandName New-GraphGetRequest -MockWith {
+            if ($uri -like '*assignmentFilters*') { return @() }
             if ($uri -like '*isof*') { return $script:Existing }
             [pscustomobject]@{ id = 'old-app'; largeIcon = [pscustomobject]@{ type = 'image/png'; value = 'aWNvbg==' } }
         }
@@ -132,6 +134,57 @@ Describe 'New-CIPPIntuneAppDeployment uploaded Win32 packages' {
         Should -Invoke Add-CIPPWin32LobAppContent -Times 1 -ParameterFilter {
             $AppId -eq 'old-app' -and $AppProperties.notes -like "Package: $($script:PackageId) ``[cfg:*" -and $AppProperties.largeIcon.value -eq 'aWNvbg=='
         }
+        $script:Posts.Count | Should -Be 0
+        Should -Invoke Set-CIPPAssignedApplication -Times 0
+    }
+
+    It 'skips a current assigned package even when its filter is missing' {
+        $Notes = "Package: $($script:PackageId) [cfg:$(Get-CIPPAppPackageSettingsHash -Config (New-QueuedPackageApp))]"
+        $script:Existing = @([pscustomobject]@{ id = 'old-app'; displayName = 'Contoso Agent'; notes = $Notes; createdDateTime = '2026-01-01T00:00:00Z'; isAssigned = $true })
+
+        $Result = New-CIPPIntuneAppDeployment -AppConfig (New-QueuedPackageApp -Extra @{ AssignmentFilterName = 'Missing Filter' }) -TenantFilter $script:Tenant
+
+        $Result | Should -BeNullOrEmpty
+        $script:Posts.Count | Should -Be 0
+        Should -Invoke Set-CIPPAssignedApplication -Times 0
+    }
+
+    It 'updates an older package in place even when its filter is missing' {
+        $script:Existing = @([pscustomobject]@{ id = 'old-app'; displayName = 'Contoso Agent'; notes = 'Package: 00000000-0000-0000-0000-000000000000'; createdDateTime = '2026-01-01T00:00:00Z' })
+
+        $Result = New-CIPPIntuneAppDeployment -AppConfig (New-QueuedPackageApp -Extra @{ AssignmentFilterName = 'Missing Filter' }) -TenantFilter $script:Tenant
+
+        $Result.id | Should -Be 'old-app'
+        Should -Invoke Add-CIPPWin32LobAppContent -Times 1
+        Should -Invoke Set-CIPPAssignedApplication -Times 0
+    }
+
+    It 'rejects an unassigned current package retry when its filter is missing' {
+        $Notes = "Package: $($script:PackageId) [cfg:$(Get-CIPPAppPackageSettingsHash -Config (New-QueuedPackageApp))]"
+        $script:Existing = @([pscustomobject]@{ id = 'old-app'; displayName = 'Contoso Agent'; notes = $Notes; createdDateTime = '2026-01-01T00:00:00Z'; isAssigned = $false })
+
+        { New-CIPPIntuneAppDeployment -AppConfig (New-QueuedPackageApp -Extra @{ AssignmentFilterName = 'Missing Filter' }) -TenantFilter $script:Tenant } |
+            Should -Throw -ExpectedMessage '*Missing Filter*'
+
+        $script:Posts.Count | Should -Be 0
+        Should -Invoke Set-CIPPAssignedApplication -Times 0
+    }
+
+    It 'fails before creating a new package app when its filter is missing' {
+        { New-CIPPIntuneAppDeployment -AppConfig (New-QueuedPackageApp -Extra @{ AssignmentFilterName = 'Missing Filter' }) -TenantFilter $script:Tenant } |
+            Should -Throw -ExpectedMessage '*Missing Filter*'
+
+        $script:Posts.Count | Should -Be 0
+        Should -Invoke Add-CIPPWin32LobAppContent -Times 0
+        Should -Invoke Set-CIPPAssignedApplication -Times 0
+    }
+
+    It 'fails before superseding an older package when its filter is missing and leaves the old app untouched' {
+        $script:Existing = @([pscustomobject]@{ id = 'old-app'; displayName = 'Contoso Agent'; notes = $null; createdDateTime = '2026-01-01T00:00:00Z' })
+
+        { New-CIPPIntuneAppDeployment -AppConfig (New-QueuedPackageApp -Extra @{ updateMode = 'supersede'; supersedenceType = 'replace'; AssignmentFilterName = 'Missing Filter' }) -TenantFilter $script:Tenant } |
+            Should -Throw -ExpectedMessage '*Missing Filter*'
+
         $script:Posts.Count | Should -Be 0
         Should -Invoke Set-CIPPAssignedApplication -Times 0
     }

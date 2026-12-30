@@ -60,6 +60,7 @@ function Invoke-ExecDeployAppTemplate {
         $OverrideAssignmentFilterType = $Request.Body.AssignmentFilterType
 
         $Failed = 0
+        $Partial = 0
         $Results = foreach ($App in $Apps) {
             try {
                 $Config = $App.config
@@ -141,7 +142,12 @@ function Invoke-ExecDeployAppTemplate {
 
                 # Handlers signal rejection by status code, not by throwing.
                 $HandlerStatus = [int]$HandlerResult.StatusCode
-                if ($HandlerStatus -ge 200 -and $HandlerStatus -lt 300) {
+                if ($HandlerStatus -eq 207) {
+                    $Partial++
+                    $PartialText = "Partially deployed app '$($App.appName)' ($AppType) from template $($TemplateId): $($DeployedResult -join '; ')"
+                    Write-LogMessage -headers $Headers -API $APIName -message $PartialText -Sev 'Warning'
+                    $DeployedResult
+                } elseif ($HandlerStatus -ge 200 -and $HandlerStatus -lt 300) {
                     Write-LogMessage -headers $Headers -API $APIName -message "Deployed app '$($App.appName)' ($AppType) from template $TemplateId" -Sev 'Info'
                     $DeployedResult
                 } else {
@@ -159,6 +165,9 @@ function Invoke-ExecDeployAppTemplate {
         }
 
         $StatusCode = Get-CippBulkStatusCode -Total $Apps.Count -Failed $Failed
+        if ($StatusCode -eq [HttpStatusCode]::OK -and $Partial -gt 0) {
+            $StatusCode = [HttpStatusCode]::MultiStatus
+        }
     } catch {
         $ErrorMessage = Get-CippException -Exception $_
         $Results = "Failed to deploy app template: $($ErrorMessage.NormalizedError)"

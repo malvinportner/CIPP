@@ -133,7 +133,8 @@ function New-CIPPIntuneAppDeployment {
         return $null
     }
 
-    if ($AssignTo -and $AssignTo -ne 'On' -and $AssignmentFilterName) {
+    $NeedsFilterValidation = $AssignTo -and $AssignTo -ne 'On' -and $AssignmentFilterName
+    if ($NeedsFilterValidation -and $AppType -notin @('Win32PackageApp', 'MacOSPackageApp')) {
         $MatchingFilter = Find-CIPPAssignmentFilter -Name $AssignmentFilterName -TenantFilter $TenantFilter
         if (-not $MatchingFilter) {
             throw "No assignment filter found matching the name: $AssignmentFilterName. Application was not deployed."
@@ -357,6 +358,12 @@ function New-CIPPIntuneAppDeployment {
                     Write-LogMessage -API $APIName -tenant $TenantFilter -message "$($AppConfig.Applicationname) is already on this package with these settings. Skipping this application" -Sev 'Info'
                     return $null
                 }
+                if ($NeedsFilterValidation) {
+                    $MatchingFilter = Find-CIPPAssignmentFilter -Name $AssignmentFilterName -TenantFilter $TenantFilter
+                    if (-not $MatchingFilter) {
+                        throw "No assignment filter found matching the name: $AssignmentFilterName. Application was not assigned."
+                    }
+                }
                 # A failed assignment leaves the app deployed but unassigned: retry it.
                 $UnassignedApp = $SamePackage
                 break
@@ -384,6 +391,13 @@ function New-CIPPIntuneAppDeployment {
                     Write-LogMessage -API $APIName -tenant $TenantFilter -message "Updated $($AppConfig.Applicationname) to package $PackageId" -Sev 'Info'
                 }
                 return $Previous
+            }
+
+            if ($NeedsFilterValidation) {
+                $MatchingFilter = Find-CIPPAssignmentFilter -Name $AssignmentFilterName -TenantFilter $TenantFilter
+                if (-not $MatchingFilter) {
+                    throw "No assignment filter found matching the name: $AssignmentFilterName. Application was not deployed."
+                }
             }
 
             $NewApp = New-GraphPostRequest -Uri $BaseUri -tenantid $TenantFilter -Body (ConvertTo-Json -InputObject $AppBody -Depth 10) -Type POST

@@ -20,6 +20,10 @@ BeforeAll {
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Tools/ConvertFrom-CippAppConfig.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Get-CippBulkStatusCode.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPHTTP/Public/Entrypoints/HTTP Functions/Endpoint/Applications/Invoke-AddStoreApp.ps1')
+    function Invoke-AddEdgeApp {
+        param($Request, $TriggerMetadata)
+        [PSCustomObject]@{ StatusCode = [System.Net.HttpStatusCode]::MultiStatus; Body = @{ Results = @('Failed to deploy Edge for tenant B') } }
+    }
 
     $EndpointPath = Join-Path $RepoRoot 'Modules/CIPPHTTP/Public/Entrypoints/HTTP Functions/Endpoint/Applications/Invoke-ExecDeployAppTemplate.ps1'
     . ([ScriptBlock]::Create("using namespace System.Net`n" + (Get-Content -LiteralPath $EndpointPath -Raw)))
@@ -34,6 +38,11 @@ BeforeAll {
         JSON = (@{ Apps = @(
                     @{ appType = 'win32PackageApp'; appName = 'Contoso Filtered'; config = (@{ applicationName = 'Contoso Filtered'; packageId = 'p3'; AssignTo = 'AllDevices'; AssignmentFilterName = 'Corp Devices'; AssignmentFilterType = 'exclude' } | ConvertTo-Json -Compress) }
                     @{ appType = 'StoreApp'; appName = 'Contoso Store'; config = (@{ ApplicationName = 'Contoso Store'; packagename = 'Contoso.Store'; AssignTo = 'AllDevices'; AssignmentFilterName = 'Old Filter'; AssignmentFilterType = 'exclude' } | ConvertTo-Json -Compress) }
+                ) } | ConvertTo-Json -Depth 5 -Compress)
+    }
+    $script:PartialTemplate = [pscustomobject]@{
+        JSON = (@{ Apps = @(
+                    @{ appType = 'edgeApp'; appName = 'Contoso Edge'; config = (@{ AssignTo = 'AllDevices' } | ConvertTo-Json -Compress) }
                 ) } | ConvertTo-Json -Depth 5 -Compress)
     }
     function New-DeployRequest {
@@ -85,6 +94,19 @@ Describe 'Invoke-ExecDeployAppTemplate' {
         $null = Invoke-ExecDeployAppTemplate -Request (New-DeployRequest @{ appName = 'Contoso Agent' }) -TriggerMetadata $null
 
         $script:Queued[0].assignTo | Should -Be 'AllDevices'
+    }
+
+    It 'returns 207 and logs a warning when a child handler reports a partial result' {
+        Mock Get-CIPPAzDataTableEntity { $script:PartialTemplate }
+        Mock Write-LogMessage { }
+
+        $Response = Invoke-ExecDeployAppTemplate -Request (New-DeployRequest @{ appName = 'Contoso Edge' }) -TriggerMetadata $null
+
+        $Response.StatusCode | Should -Be ([HttpStatusCode]::MultiStatus)
+        $Response.Body.Results | Should -Contain 'Failed to deploy Edge for tenant B'
+        Should -Invoke Write-LogMessage -Times 1 -Exactly -ParameterFilter {
+            $Sev -eq 'Warning' -and $message -like "*Partially deployed app 'Contoso Edge'*"
+        }
     }
 
     Context 'assignment filter overrides' {

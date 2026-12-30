@@ -185,7 +185,7 @@ Every application type offers the same assignment choices at the bottom of the f
 {% hint style="info" %}
 With several tenants selected, group names are matched by display name in each tenant, so a wildcard such as `SEC-Workstations*` lets one deployment target similarly named groups in each customer without listing them individually. A picker is only offered for a single tenant because a group belongs to one tenant; picking also avoids a mistyped or renamed exclude group silently matching nothing. Changing to a different single tenant, or switching between one tenant and several tenants, clears any picked groups and filter.
 
-Assignment filters are matched by display name in each selected tenant, and a missing filter stops the deployment for that tenant before the application is created. The filter applies to the included assignment and to the optional Available to All Users assignment, never to excluded groups. A filter override entered for a Win32 App or macOS Package from an application template replaces the filter saved in that template even when the template's assignment is kept.
+Assignment filters are matched by display name in each selected tenant, and a missing filter stops the deployment for that tenant before the application is created. When a wildcard pattern matches more than one filter, only the first match is used, so make the pattern specific enough to match the intended filter. The filter applies to the included assignment and to the optional Available to All Users assignment, never to excluded groups. A filter override entered for a Win32 App or macOS Package from an application template replaces the filter saved in that template even when the template's assignment is kept.
 {% endhint %}
 
 </details>

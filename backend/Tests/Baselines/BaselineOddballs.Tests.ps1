@@ -432,11 +432,14 @@ Describe 'Get-CIPPBaselineIntuneAppTemplateDeployState' {
     It 'the executor queues uploaded packages as Win32PackageApp' {
         Mock New-CIPPIntuneAppDeployment { }
         $Current = [PSCustomObject]@{ missingAppObjects = @(
-                [PSCustomObject]@{ TemplateId = 't-agents'; TemplateName = 'Agents'; AppName = 'Contoso Agent'; AppType = 'win32PackageApp'; Config = [PSCustomObject]@{ AssignTo = 'AllDevices'; packageId = 'new-package' } }
+                [PSCustomObject]@{ TemplateId = 't-agents'; TemplateName = 'Agents'; AppName = 'Contoso Agent'; AppType = 'win32PackageApp'; Config = [PSCustomObject]@{ AssignTo = 'AllDevices'; packageId = 'new-package'; AssignmentFilterName = 'Corp Devices'; AssignmentFilterType = 'exclude' } }
                 [PSCustomObject]@{ TemplateId = 't-agents'; TemplateName = 'Agents'; AppName = 'Dialog'; AppType = 'macOSPackageApp'; Config = [PSCustomObject]@{ AssignTo = 'AllDevices'; packageId = 'mac-package' } }
             ) }
         Invoke-CIPPBaselineIntuneAppTemplateDeploy -Remediate ([PSCustomObject]@{}) -TenantFilter $script:Tenant -Current $Current
-        Should -Invoke New-CIPPIntuneAppDeployment -Times 1 -Exactly -ParameterFilter { $AppConfig.type -eq 'Win32PackageApp' -and $AppConfig.packageId -eq 'new-package' }
+        Should -Invoke New-CIPPIntuneAppDeployment -Times 1 -Exactly -ParameterFilter {
+            $AppConfig.type -eq 'Win32PackageApp' -and $AppConfig.packageId -eq 'new-package' -and
+            $AppConfig.AssignmentFilterName -eq 'Corp Devices' -and $AppConfig.AssignmentFilterType -eq 'exclude'
+        }
         Should -Invoke New-CIPPIntuneAppDeployment -Times 1 -Exactly -ParameterFilter { $AppConfig.type -eq 'MacOSPackageApp' -and $AppConfig.packageId -eq 'mac-package' }
     }
 

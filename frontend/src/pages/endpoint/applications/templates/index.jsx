@@ -9,6 +9,10 @@ import CippJsonView from '../../../../components/CippFormPages/CippJSONView'
 import { Box, Card, CardContent } from '@mui/material'
 import { CippAppPackageStorageUsage } from '../../../../components/CippComponents/CippAppPackageStorageUsage'
 import { ApiGetCall } from '../../../../api/ApiCall'
+import {
+  assignmentFilterTypeOptions,
+  normalizeAssignmentFilter,
+} from '../../../../utils/assignment-filters'
 
 const Page = () => {
   const pageTitle = 'Application Templates'
@@ -74,8 +78,10 @@ const Page = () => {
           rows: 4,
         },
       ],
-      confirmText: 'Are you sure you want to save this template to the selected repository?',
-      condition: () => integrations.isSuccess && integrations?.data?.GitHub?.Enabled,
+      confirmText:
+        'Are you sure you want to save this template to the selected repository?',
+      condition: () =>
+        integrations.isSuccess && integrations?.data?.GitHub?.Enabled,
     },
     {
       label: 'Deploy Template',
@@ -93,7 +99,8 @@ const Page = () => {
           api: {
             url: '/api/ListTenants?AllTenantSelector=true',
             queryKey: 'ListTenants-AppTemplateDeploy',
-            labelField: (tenant) => `${tenant.displayName} (${tenant.defaultDomainName})`,
+            labelField: (tenant) =>
+              `${tenant.displayName} (${tenant.defaultDomainName})`,
             valueField: 'defaultDomainName',
             addedField: {
               customerId: 'customerId',
@@ -111,7 +118,10 @@ const Page = () => {
             { label: 'Do Not Assign', value: 'On' },
             { label: 'Assign to All Users', value: 'allLicensedUsers' },
             { label: 'Assign to All Devices', value: 'AllDevices' },
-            { label: 'Assign to All Users and Devices', value: 'AllDevicesAndUsers' },
+            {
+              label: 'Assign to All Users and Devices',
+              value: 'AllDevicesAndUsers',
+            },
             { label: 'Assign to Custom Group', value: 'customGroup' },
           ],
         },
@@ -125,18 +135,58 @@ const Page = () => {
           name: 'excludeGroup',
           label: 'Exclude Group Names (comma separated, wildcards allowed)',
         },
+        {
+          type: 'textField',
+          name: 'AssignmentFilterName',
+          label: 'Assignment Filter Override (optional)',
+          helperText:
+            'Leave blank to keep the filter saved in the template. Entering a filter name replaces it for this deployment; wildcards (*) are allowed and the filter must exist in each selected tenant.',
+          disableVariables: true,
+          condition: {
+            field: 'AssignTo',
+            compareType: 'isNot',
+            compareValue: 'On',
+            clearOnHide: false,
+          },
+        },
+        {
+          type: 'radio',
+          name: 'AssignmentFilterType',
+          label: 'Assignment Filter Mode',
+          options: assignmentFilterTypeOptions,
+          defaultValue: 'include',
+          helperText: 'Applies only when a filter name is entered above.',
+          condition: {
+            field: 'AssignTo',
+            compareType: 'isNot',
+            compareValue: 'On',
+            clearOnHide: false,
+          },
+        },
       ],
-      customDataformatter: (row, action, formData) => ({
-        templateId: row.GUID,
-        selectedTenants: (formData?.selectedTenants || []).map((t) => ({
-          defaultDomainName: t.value,
-          customerId: t.addedFields?.customerId,
-        })),
-        AssignTo: formData?.AssignTo || '',
-        customGroup: formData?.customGroup || '',
-        excludeGroup: formData?.excludeGroup || '',
-      }),
-      confirmText: 'Deploy "[displayName]" ([appCount] apps) to the selected tenants?',
+      customDataformatter: (row, action, formData) => {
+        const assignTo = formData?.AssignTo || ''
+        const filter =
+          assignTo === 'On'
+            ? null
+            : normalizeAssignmentFilter(
+                formData?.AssignmentFilterName,
+                formData?.AssignmentFilterType
+              )
+        return {
+          templateId: row.GUID,
+          selectedTenants: (formData?.selectedTenants || []).map((t) => ({
+            defaultDomainName: t.value,
+            customerId: t.addedFields?.customerId,
+          })),
+          AssignTo: assignTo,
+          customGroup: formData?.customGroup || '',
+          excludeGroup: formData?.excludeGroup || '',
+          ...(filter || {}),
+        }
+      },
+      confirmText:
+        'Deploy "[displayName]" ([appCount] apps) to the selected tenants?',
     },
     {
       label: 'Delete Template',
@@ -151,7 +201,9 @@ const Page = () => {
   ]
 
   const offCanvas = {
-    children: (row) => <CippJsonView object={row} type="intune" defaultOpen={true} />,
+    children: (row) => (
+      <CippJsonView object={row} type="intune" defaultOpen={true} />
+    ),
     size: 'lg',
   }
 
@@ -163,7 +215,14 @@ const Page = () => {
         apiUrl="/api/ListAppTemplates"
         actions={actions}
         offCanvas={offCanvas}
-        simpleColumns={['displayName', 'description', 'appCount', 'appTypes', 'appNames', 'packageSizeInBytes']}
+        simpleColumns={[
+          'displayName',
+          'description',
+          'appCount',
+          'appTypes',
+          'appNames',
+          'packageSizeInBytes',
+        ]}
         tableFilter={
           <Card>
             <CardContent>

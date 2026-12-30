@@ -102,6 +102,57 @@ Describe 'New-CIPPIntuneAppDeployment group id forwarding' {
             }
         }
     }
+
+    Context 'assignment filter forwarding' {
+        It 'passes the filter name and exclude type through' {
+            $AppConfig = New-QueuedStoreApp -Extra @{ AssignmentFilterName = ' Corp Devices '; AssignmentFilterType = 'exclude' }
+
+            $null = New-CIPPIntuneAppDeployment -AppConfig $AppConfig -TenantFilter $script:Tenant
+
+            Should -Invoke Set-CIPPAssignedApplication -Times 1 -Exactly -ParameterFilter {
+                $AssignmentFilterName -eq 'Corp Devices' -and
+                $AssignmentFilterType -eq 'exclude'
+            }
+        }
+
+        It 'defaults a missing or blank filter type to include' -ForEach @(
+            @{ Type = $null }
+            @{ Type = '' }
+            @{ Type = '   ' }
+        ) {
+            $AppConfig = New-QueuedStoreApp -Extra @{ AssignmentFilterName = 'Corp Devices'; AssignmentFilterType = $Type }
+
+            $null = New-CIPPIntuneAppDeployment -AppConfig $AppConfig -TenantFilter $script:Tenant
+
+            Should -Invoke Set-CIPPAssignedApplication -Times 1 -Exactly -ParameterFilter {
+                $AssignmentFilterName -eq 'Corp Devices' -and
+                $AssignmentFilterType -eq 'include'
+            }
+        }
+
+        It 'does not bind filter parameters when the name is missing or whitespace' -ForEach @(
+            @{ Name = $null }
+            @{ Name = '' }
+            @{ Name = '   ' }
+        ) {
+            $AppConfig = New-QueuedStoreApp -Extra @{ AssignmentFilterName = $Name; AssignmentFilterType = 'exclude' }
+
+            $null = New-CIPPIntuneAppDeployment -AppConfig $AppConfig -TenantFilter $script:Tenant
+
+            Should -Invoke Set-CIPPAssignedApplication -Times 1 -Exactly -ParameterFilter {
+                $null -eq $AssignmentFilterName -and
+                $null -eq $AssignmentFilterType
+            }
+        }
+
+        It 'does not bind filter parameters when the app is not assigned' {
+            $AppConfig = New-QueuedStoreApp -Extra @{ assignTo = 'On'; AssignmentFilterName = 'Corp Devices'; AssignmentFilterType = 'exclude' }
+
+            $null = New-CIPPIntuneAppDeployment -AppConfig $AppConfig -TenantFilter $script:Tenant
+
+            Should -Invoke Set-CIPPAssignedApplication -Times 0 -Exactly
+        }
+    }
 }
 
 Describe 'New-CIPPIntuneAppDeployment Office warnings' {

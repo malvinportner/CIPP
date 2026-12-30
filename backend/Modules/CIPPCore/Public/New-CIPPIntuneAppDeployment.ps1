@@ -429,6 +429,11 @@ function New-CIPPIntuneAppDeployment {
             # '@($null).Count' is 1, so test the value before counting it.
             if ($AppConfig.GroupIds -and @($AppConfig.GroupIds).Count -gt 0) { $AssignParams.GroupIds = @($AppConfig.GroupIds) }
             if ($AppConfig.ExcludeGroupIds -and @($AppConfig.ExcludeGroupIds).Count -gt 0) { $AssignParams.ExcludeGroupIds = @($AppConfig.ExcludeGroupIds) }
+            $AssignmentFilterName = [string]$AppConfig.AssignmentFilterName
+            if (-not [string]::IsNullOrWhiteSpace($AssignmentFilterName)) {
+                $AssignParams.AssignmentFilterName = $AssignmentFilterName.Trim()
+                $AssignParams.AssignmentFilterType = if ([string]$AppConfig.AssignmentFilterType -eq 'exclude') { 'exclude' } else { 'include' }
+            }
             Set-CIPPAssignedApplication @AssignParams
         }
     }

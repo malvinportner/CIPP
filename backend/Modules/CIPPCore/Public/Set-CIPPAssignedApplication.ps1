@@ -20,9 +20,11 @@ function Set-CIPPAssignedApplication {
     )
     Write-Information "GroupName: $GroupName Intent: $Intent AppType: $AppType ApplicationId: $ApplicationId TenantFilter: $TenantFilter APIName: $APIName"
     try {
+        $AssignmentFilterType = if ($AssignmentFilterType -eq 'exclude') { 'exclude' } else { 'include' }
         # Resolve assignment filter name to ID if provided
         $ResolvedFilterId = $null
-        if ($AssignmentFilterName) {
+        if (-not [string]::IsNullOrWhiteSpace($AssignmentFilterName)) {
+            $AssignmentFilterName = ([string]$AssignmentFilterName).Trim()
             Write-Information "Looking up assignment filter by name: $AssignmentFilterName"
             $AllFilters = New-GraphGetRequest -uri 'https://graph.microsoft.com/beta/deviceManagement/assignmentFilters' -tenantid $TenantFilter
             $MatchingFilter = $AllFilters | Where-Object { $_.displayName -like $AssignmentFilterName } | Select-Object -First 1

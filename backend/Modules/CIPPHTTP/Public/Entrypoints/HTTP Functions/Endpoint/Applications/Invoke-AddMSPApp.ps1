@@ -31,6 +31,8 @@ function Invoke-AddMSPApp {
     # carry the display names for logging and as a fallback if the ids are ever dropped.
     $GroupIds = @($Request.Body.GroupIds | Where-Object { $_ })
     $ExcludeGroupIds = @($Request.Body.ExcludeGroupIds | Where-Object { $_ })
+    $AssignmentFilterName = ([string]$Request.Body.AssignmentFilterName).Trim()
+    $AssignmentFilterType = if ([string]$Request.Body.AssignmentFilterType -eq 'exclude') { 'exclude' } else { 'include' }
     $AppTemplatePath = Join-Path $env:CIPPRootPath "AddMSPApp\$RmmName.app.json"
     $AppTemplateJson = Get-Content -LiteralPath $AppTemplatePath -Raw
 
@@ -56,7 +58,7 @@ function Invoke-AddMSPApp {
             # All Tenants has no values of its own: the upload builds the body for each tenant from params.
             $AllTenants = $Tenant.customerId -eq 'AllTenants'
             if ($AllTenants) { $intuneBody = $null }
-            $CompleteObject = [PSCustomObject]@{
+            $CompleteObject = [ordered]@{
                 tenant          = $Tenant.defaultDomainName
                 ApplicationName = $RMMApp.DisplayName
                 cmdLine         = $CommandResult.InstallCommandLine
@@ -70,7 +72,12 @@ function Invoke-AddMSPApp {
                 IntuneBody      = $intuneBody
                 type            = 'MSPApp'
                 MSPAppName      = $RMMApp.RMMName.value
-            } | ConvertTo-Json -Depth 15
+            }
+            if ($AssignmentFilterName) {
+                $CompleteObject['AssignmentFilterName'] = $AssignmentFilterName
+                $CompleteObject['AssignmentFilterType'] = $AssignmentFilterType
+            }
+            $CompleteObject = $CompleteObject | ConvertTo-Json -Depth 15
             $Table = Get-CippTable -tablename 'apps'
             $Table.Force = $true
             Add-CIPPAzDataTableEntity @Table -Entity @{

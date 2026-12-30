@@ -56,6 +56,8 @@ function Invoke-ExecDeployAppTemplate {
 
         $OverrideAssignTo = $Request.Body.AssignTo
         $OverrideCustomGroup = $Request.Body.customGroup
+        $OverrideAssignmentFilterName = $Request.Body.AssignmentFilterName
+        $OverrideAssignmentFilterType = $Request.Body.AssignmentFilterType
 
         $Failed = 0
         $Results = foreach ($App in $Apps) {
@@ -83,6 +85,11 @@ function Invoke-ExecDeployAppTemplate {
                     }
                 }
                 $RequestBody | Add-Member -NotePropertyMembers $RequestProps -Force
+                if (-not [string]::IsNullOrWhiteSpace($OverrideAssignmentFilterName)) {
+                    # A new filter name replaces both keys; do not inherit the template's type.
+                    $RequestBody | Add-Member -NotePropertyName 'AssignmentFilterName' -NotePropertyValue ([string]$OverrideAssignmentFilterName).Trim() -Force
+                    $RequestBody | Add-Member -NotePropertyName 'AssignmentFilterType' -NotePropertyValue $(if ([string]$OverrideAssignmentFilterType -eq 'exclude') { 'exclude' } else { 'include' }) -Force
+                }
 
                 $MockRequest = [PSCustomObject]@{
                     Body    = $RequestBody

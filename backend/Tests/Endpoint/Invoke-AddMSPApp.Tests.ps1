@@ -20,14 +20,20 @@ BeforeAll {
     . (Join-Path $RepoRoot 'Modules/CIPPHTTP/Public/Entrypoints/HTTP Functions/Endpoint/Applications/Invoke-AddMSPApp.ps1')
 
     function Get-QueuedRow {
-        param($Tenant, $Token)
+        param($Tenant, $Token, [hashtable]$Extra = @{})
         Mock Resolve-CippBulkSelectedTenant { $Tenant }.GetNewClosure()
         Mock Add-CIPPAzDataTableEntity { $script:Row = $Entity.JSON | ConvertFrom-Json }
         Mock Write-LogMessage { }
+        $Fields = [ordered]@{
+            DisplayName = 'Ninja'
+            RMMName     = [pscustomobject]@{ value = 'ninja' }
+            params      = [pscustomobject]@{ NinjaToken = $Token }
+        }
+        foreach ($Key in $Extra.Keys) { $Fields[$Key] = $Extra[$Key] }
         $Request = [pscustomobject]@{
             Params  = @{ CIPPEndpoint = 'AddMSPApp' }
             Headers = @{}
-            Body    = [pscustomobject]@{ DisplayName = 'Ninja'; RMMName = [pscustomobject]@{ value = 'ninja' }; params = [pscustomobject]@{ NinjaToken = $Token } }
+            Body    = [pscustomobject]$Fields
         }
         $null = Invoke-AddMSPApp -Request $Request
         $script:Row
@@ -54,5 +60,33 @@ Describe 'Invoke-AddMSPApp queue row' {
         $Row.cmdLine | Should -BeExactly "powershell.exe -ExecutionPolicy Bypass .\install.ps1 -Token 'tok-%site%'"
         $Row.MSPAppName | Should -BeExactly 'ninja'
         Should -Invoke Write-LogMessage -Times 1 -Exactly -ParameterFilter { $message -eq 'MSP Application Ninja added to queue' }
+    }
+
+    It 'copies the assignment filter into the queued row and defaults its type to include' {
+        $Row = Get-QueuedRow -Tenant ([pscustomobject]@{ customerId = 'cust-1'; defaultDomainName = 'north.example' }) -Token 'tok' -Extra @{
+            AssignmentFilterName = ' Corp Devices '
+        }
+
+        $Row.AssignmentFilterName | Should -BeExactly 'Corp Devices'
+        $Row.AssignmentFilterType | Should -BeExactly 'include'
+    }
+
+    It 'keeps the exclude filter type' {
+        $Row = Get-QueuedRow -Tenant ([pscustomobject]@{ customerId = 'cust-1'; defaultDomainName = 'north.example' }) -Token 'tok' -Extra @{
+            AssignmentFilterName = 'Corp Devices'
+            AssignmentFilterType = 'exclude'
+        }
+
+        $Row.AssignmentFilterType | Should -BeExactly 'exclude'
+    }
+
+    It 'omits the filter keys when the name is blank' {
+        $Row = Get-QueuedRow -Tenant ([pscustomobject]@{ customerId = 'cust-1'; defaultDomainName = 'north.example' }) -Token 'tok' -Extra @{
+            AssignmentFilterName = '   '
+            AssignmentFilterType = 'exclude'
+        }
+
+        $Row.PSObject.Properties.Name | Should -Not -Contain 'AssignmentFilterName'
+        $Row.PSObject.Properties.Name | Should -Not -Contain 'AssignmentFilterType'
     }
 }

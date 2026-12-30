@@ -17,6 +17,8 @@ function Invoke-AddEdgeApp {
     # carry the display names for logging and as a fallback if the ids are ever dropped.
     $GroupIds = @($Request.Body.GroupIds | Where-Object { $_ })
     $ExcludeGroupIds = @($Request.Body.ExcludeGroupIds | Where-Object { $_ })
+    $AssignmentFilterName = ([string]$Request.Body.AssignmentFilterName).Trim()
+    $AssignmentFilterType = if ([string]$Request.Body.AssignmentFilterType -eq 'exclude') { 'exclude' } else { 'include' }
 
     $Failed = 0
     $Results = foreach ($Tenant in $Tenants) {
@@ -46,6 +48,10 @@ function Invoke-AddEdgeApp {
                 }
                 if ($GroupIds.Count -gt 0) { $AssignParams.GroupIds = $GroupIds }
                 if ($ExcludeGroupIds.Count -gt 0) { $AssignParams.ExcludeGroupIds = $ExcludeGroupIds }
+                if ($AssignmentFilterName) {
+                    $AssignParams.AssignmentFilterName = $AssignmentFilterName
+                    $AssignParams.AssignmentFilterType = $AssignmentFilterType
+                }
                 Set-CIPPAssignedApplication @AssignParams
                 Write-LogMessage -headers $Headers -API $APIName -tenant $($Tenant) -message "Assigned Edge to $AssignTo" -Sev 'Info'
             }

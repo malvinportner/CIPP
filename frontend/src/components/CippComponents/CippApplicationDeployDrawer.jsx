@@ -16,6 +16,10 @@ import { CippApiResults } from './CippApiResults'
 import edgeLanguageList from '../../data/edgeLanguageList.json'
 import officeLanguageList from '../../data/officeLanguageList.json'
 import { ApiPostCall } from '../../api/ApiCall'
+import {
+  assignmentFilterTypeOptions,
+  normalizeAssignmentFilter,
+} from '../../utils/assignment-filters'
 
 export const CippApplicationDeployDrawer = ({
   buttonText = 'Add Application',
@@ -42,6 +46,9 @@ export const CippApplicationDeployDrawer = ({
     formControl.setValue('excludeGroupTargets', [])
     formControl.setValue('customGroup', '')
     formControl.setValue('excludeGroup', '')
+    formControl.setValue('assignmentFilter', null)
+    formControl.setValue('assignmentFilterName', '')
+    formControl.setValue('assignmentFilterType', 'include')
   }, [groupTenant, formControl])
 
   const applicationType = useWatch({
@@ -62,11 +69,23 @@ export const CippApplicationDeployDrawer = ({
   const updateSearchSelection = useCallback(
     (searchQuerySelection) => {
       if (searchQuerySelection) {
-        formControl.setValue('packagename', searchQuerySelection.value.packagename)
-        formControl.setValue('applicationName', searchQuerySelection.value.applicationName)
-        formControl.setValue('description', searchQuerySelection.value.description)
+        formControl.setValue(
+          'packagename',
+          searchQuerySelection.value.packagename
+        )
+        formControl.setValue(
+          'applicationName',
+          searchQuerySelection.value.applicationName
+        )
+        formControl.setValue(
+          'description',
+          searchQuerySelection.value.description
+        )
         searchQuerySelection.value.customRepo
-          ? formControl.setValue('customRepo', searchQuerySelection.value.customRepo)
+          ? formControl.setValue(
+              'customRepo',
+              searchQuerySelection.value.customRepo
+            )
           : null
       }
     },
@@ -88,7 +107,9 @@ export const CippApplicationDeployDrawer = ({
   }
 
   // Package apps carry an uploaded installer, so they are deployed from the application template that holds it.
-  const isPackageApp = ['win32PackageApp', 'macOSPackageApp'].includes(applicationType?.value)
+  const isPackageApp = ['win32PackageApp', 'macOSPackageApp'].includes(
+    applicationType?.value
+  )
   const ChocosearchResults = ApiPostCall({})
 
   const winGetSearchResults = ApiPostCall({})
@@ -134,7 +155,9 @@ export const CippApplicationDeployDrawer = ({
               <Button
                 variant="contained"
                 size="small"
-                onClick={() => searchApp(formControl.getValues('searchQuery'), type)}
+                onClick={() =>
+                  searchApp(formControl.getValues('searchQuery'), type)
+                }
                 disabled={results.isPending}
               >
                 Search
@@ -147,7 +170,22 @@ export const CippApplicationDeployDrawer = ({
   )
 
   const handleSubmit = (formData) => {
-    const formattedData = singleTenant ? applyPickedGroups(formData) : { ...formData }
+    const formattedData = singleTenant
+      ? applyPickedGroups(formData)
+      : { ...formData }
+    const filterName = singleTenant
+      ? formattedData.assignmentFilter?.value
+      : formattedData.assignmentFilterName
+    const filterType = formattedData.assignmentFilterType
+    delete formattedData.assignmentFilter
+    delete formattedData.assignmentFilterName
+    delete formattedData.assignmentFilterType
+    delete formattedData.AssignmentFilterName
+    delete formattedData.AssignmentFilterType
+    if (formattedData.AssignTo !== 'On') {
+      const filter = normalizeAssignmentFilter(filterName, filterType)
+      if (filter) Object.assign(formattedData, filter)
+    }
     formattedData.tenantFilter = 'allTenants' //added to prevent issues with location check. temp fix
     formattedData.selectedTenants = selectedTenants.map((tenant) => ({
       defaultDomainName: tenant.value,
@@ -159,7 +197,9 @@ export const CippApplicationDeployDrawer = ({
       Object.assign(formattedData, { templateId, appName })
     }
     deployApplication.mutate({
-      url: isPackageApp ? '/api/ExecDeployAppTemplate' : postUrl[applicationType?.value],
+      url: isPackageApp
+        ? '/api/ExecDeployAppTemplate'
+        : postUrl[applicationType?.value],
       data: formattedData,
     })
   }
@@ -186,7 +226,13 @@ export const CippApplicationDeployDrawer = ({
         footer={
           <Stack spacing={2}>
             <CippApiResults apiObject={deployApplication} />
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-start' }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: '8px',
+                justifyContent: 'flex-start',
+              }}
+            >
               <Button
                 variant="contained"
                 color="primary"
@@ -220,8 +266,14 @@ export const CippApplicationDeployDrawer = ({
                 { label: 'Microsoft Office', value: 'officeApp' },
                 { label: 'Microsoft Edge', value: 'edgeApp' },
                 { label: 'Custom Application', value: 'win32ScriptApp' },
-                { label: 'Win32 App (from an application template)', value: 'win32PackageApp' },
-                { label: 'macOS Package (from an application template)', value: 'macOSPackageApp' },
+                {
+                  label: 'Win32 App (from an application template)',
+                  value: 'win32PackageApp',
+                },
+                {
+                  label: 'macOS Package (from an application template)',
+                  value: 'macOSPackageApp',
+                },
               ]}
               multiple={false}
               formControl={formControl}
@@ -310,8 +362,9 @@ export const CippApplicationDeployDrawer = ({
               formControl={formControl}
             >
               <Alert severity="info" sx={{ mb: 2 }}>
-                This is a community contribution and is not covered under a vendor sponsorship.
-                Please join our Discord community for assistance with this MSP App.
+                This is a community contribution and is not covered under a
+                vendor sponsorship. Please join our Discord community for
+                assistance with this MSP App.
               </Alert>
             </CippFormCondition>
             <Grid size={{ md: 6, xs: 12 }}>
@@ -340,13 +393,18 @@ export const CippApplicationDeployDrawer = ({
                 />
               </Grid>
               {selectedTenants?.map((tenant, index) => (
-                <Grid size={{ md: 6, xs: 12 }} key={tenant.addedFields.customerId || index}>
+                <Grid
+                  size={{ md: 6, xs: 12 }}
+                  key={tenant.addedFields.customerId || index}
+                >
                   <CippFormComponent
                     type="textField"
                     label={`Datto ID for ${tenant.label}`}
                     name={`params.dattoGuid.${tenant.addedFields.customerId}`}
                     formControl={formControl}
-                    validators={{ required: `Datto ID for ${tenant.label} is required` }}
+                    validators={{
+                      required: `Datto ID for ${tenant.label} is required`,
+                    }}
                   />
                 </Grid>
               ))}
@@ -360,13 +418,18 @@ export const CippApplicationDeployDrawer = ({
               compareValue="syncro"
             >
               {selectedTenants?.map((tenant, index) => (
-                <Grid size={{ md: 6, xs: 12 }} key={tenant.addedFields.customerId || index}>
+                <Grid
+                  size={{ md: 6, xs: 12 }}
+                  key={tenant.addedFields.customerId || index}
+                >
                   <CippFormComponent
                     type="textField"
                     label={`Client URL for ${tenant.label}`}
                     name={`params.ClientURL.${tenant.addedFields.customerId}`}
                     formControl={formControl}
-                    validators={{ required: `Client URL for ${tenant.label} is required` }}
+                    validators={{
+                      required: `Client URL for ${tenant.label} is required`,
+                    }}
                   />
                 </Grid>
               ))}
@@ -389,13 +452,18 @@ export const CippApplicationDeployDrawer = ({
                 />
               </Grid>
               {selectedTenants?.map((tenant, index) => (
-                <Grid size={{ md: 6, xs: 12 }} key={tenant.addedFields.customerId || index}>
+                <Grid
+                  size={{ md: 6, xs: 12 }}
+                  key={tenant.addedFields.customerId || index}
+                >
                   <CippFormComponent
                     type="textField"
                     label={`Organization Key for ${tenant.label}`}
                     name={`params.Orgkey.${tenant.addedFields.customerId}`}
                     formControl={formControl}
-                    validators={{ required: `Organization Key for ${tenant.label} is required` }}
+                    validators={{
+                      required: `Organization Key for ${tenant.label} is required`,
+                    }}
                   />
                 </Grid>
               ))}
@@ -418,13 +486,18 @@ export const CippApplicationDeployDrawer = ({
                 />
               </Grid>
               {selectedTenants?.map((tenant, index) => (
-                <Grid size={{ md: 6, xs: 12 }} key={tenant.addedFields.customerId || index}>
+                <Grid
+                  size={{ md: 6, xs: 12 }}
+                  key={tenant.addedFields.customerId || index}
+                >
                   <CippFormComponent
                     type="textField"
                     label={`Installer Token for ${tenant.label}`}
                     name={`params.InstallerToken.${tenant.addedFields.customerId}`}
                     formControl={formControl}
-                    validators={{ required: `Installer Token for ${tenant.label} is required` }}
+                    validators={{
+                      required: `Installer Token for ${tenant.label} is required`,
+                    }}
                   />
                 </Grid>
               ))}
@@ -438,7 +511,9 @@ export const CippApplicationDeployDrawer = ({
                     label={`Location ID for ${tenant.label}`}
                     name={`params.LocationID.${tenant.addedFields.customerId}`}
                     formControl={formControl}
-                    validators={{ required: `Location ID for ${tenant.label} is required` }}
+                    validators={{
+                      required: `Location ID for ${tenant.label} is required`,
+                    }}
                   />
                 </Grid>
               ))}
@@ -452,13 +527,18 @@ export const CippApplicationDeployDrawer = ({
               compareValue="cwcommand"
             >
               {selectedTenants?.map((tenant, index) => (
-                <Grid size={{ md: 6, xs: 12 }} key={tenant.addedFields.customerId || index}>
+                <Grid
+                  size={{ md: 6, xs: 12 }}
+                  key={tenant.addedFields.customerId || index}
+                >
                   <CippFormComponent
                     type="textField"
                     label={`Client URL for ${tenant.label}`}
                     name={`params.ClientURL.${tenant.addedFields.customerId}`}
                     formControl={formControl}
-                    validators={{ required: `Client URL for ${tenant.label} is required` }}
+                    validators={{
+                      required: `Client URL for ${tenant.label} is required`,
+                    }}
                   />
                 </Grid>
               ))}
@@ -472,13 +552,18 @@ export const CippApplicationDeployDrawer = ({
               compareValue="ninja"
             >
               {selectedTenants?.map((tenant, index) => (
-                <Grid size={{ md: 6, xs: 12 }} key={tenant.addedFields.customerId || index}>
+                <Grid
+                  size={{ md: 6, xs: 12 }}
+                  key={tenant.addedFields.customerId || index}
+                >
                   <CippFormComponent
                     type="textFieldWithVariables"
                     label={`Installer Token for ${tenant.label} (e.g., %NinjaOneToken%)`}
                     name={`params.NinjaToken.${tenant.addedFields.customerId}`}
                     formControl={formControl}
-                    validators={{ required: `Installer Token for ${tenant.label} is required` }}
+                    validators={{
+                      required: `Installer Token for ${tenant.label} is required`,
+                    }}
                   />
                 </Grid>
               ))}
@@ -492,7 +577,9 @@ export const CippApplicationDeployDrawer = ({
             compareType="is"
             compareValue="StoreApp"
           >
-            <Grid size={{ xs: 12 }}>{renderSearchField('StoreApp', winGetSearchResults)}</Grid>
+            <Grid size={{ xs: 12 }}>
+              {renderSearchField('StoreApp', winGetSearchResults)}
+            </Grid>
 
             <Grid size={{ xs: 12 }}>
               <CippFormComponent
@@ -565,7 +652,9 @@ export const CippApplicationDeployDrawer = ({
             compareType="is"
             compareValue="chocolateyApp"
           >
-            <Grid size={{ xs: 12 }}>{renderSearchField('choco', ChocosearchResults)}</Grid>
+            <Grid size={{ xs: 12 }}>
+              {renderSearchField('choco', ChocosearchResults)}
+            </Grid>
 
             <Grid size={{ xs: 12 }}>
               <CippFormComponent
@@ -692,11 +781,16 @@ export const CippApplicationDeployDrawer = ({
                   { value: 'firstReleaseCurrent', label: 'Current (Preview)' },
                   { value: 'monthlyEnterprise', label: 'Monthly Enterprise' },
                   { value: 'deferred', label: 'Semi-Annual Enterprise' },
-                  { value: 'firstReleaseDeferred', label: 'Semi-Annual Enterprise (Preview)' },
+                  {
+                    value: 'firstReleaseDeferred',
+                    label: 'Semi-Annual Enterprise (Preview)',
+                  },
                 ]}
                 multiple={false}
                 formControl={formControl}
-                validators={{ required: !customXml && 'Please select an update channel' }}
+                validators={{
+                  required: !customXml && 'Please select an update channel',
+                }}
               />
             </Grid>
             <Grid size={{ xs: 12 }}>
@@ -710,7 +804,9 @@ export const CippApplicationDeployDrawer = ({
                 }))}
                 multiple={true}
                 formControl={formControl}
-                validators={{ required: !customXml && 'Please select at least one language' }}
+                validators={{
+                  required: !customXml && 'Please select at least one language',
+                }}
               />
             </Grid>
             <Grid size={{ xs: 12 }}>
@@ -770,12 +866,19 @@ export const CippApplicationDeployDrawer = ({
                   formControl={formControl}
                   multiline
                   rows={10}
-                  validators={{ required: 'Please provide custom XML configuration' }}
+                  validators={{
+                    required: 'Please provide custom XML configuration',
+                  }}
                 />
                 <Alert severity="info" sx={{ mt: 1 }}>
-                  Provide a custom Office Configuration XML. When using custom XML, all other Office
-                  configuration options above will be ignored. See{' '}
-                  <a href="https://config.office.com/" target="_blank" rel="noopener noreferrer">
+                  Provide a custom Office Configuration XML. When using custom
+                  XML, all other Office configuration options above will be
+                  ignored. See{' '}
+                  <a
+                    href="https://config.office.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     Office Customization Tool
                   </a>{' '}
                   to generate XML.
@@ -897,7 +1000,8 @@ export const CippApplicationDeployDrawer = ({
                   multiline
                   rows={6}
                   validators={{
-                    required: 'Detection script is required when using script detection',
+                    required:
+                      'Detection script is required when using script detection',
                   }}
                 />
               </Grid>
@@ -963,7 +1067,11 @@ export const CippApplicationDeployDrawer = ({
 
           {/* Assign To Options: shared by every app type. With one tenant selected, groups are
               picked by id from that tenant; with several tenants only names can span them. */}
-          <CippFormCondition formControl={formControl} field="appType" compareType="hasValue">
+          <CippFormCondition
+            formControl={formControl}
+            field="appType"
+            compareType="hasValue"
+          >
             <Grid size={{ xs: 12 }}>
               <CippFormComponent
                 type="radio"
@@ -972,7 +1080,10 @@ export const CippApplicationDeployDrawer = ({
                   { label: 'Do Not Assign', value: 'On' },
                   { label: 'Assign to All Users', value: 'allLicensedUsers' },
                   { label: 'Assign to All Devices', value: 'AllDevices' },
-                  { label: 'Assign to All Users and Devices', value: 'AllDevicesAndUsers' },
+                  {
+                    label: 'Assign to All Users and Devices',
+                    value: 'AllDevicesAndUsers',
+                  },
                   { label: 'Assign to Custom Group', value: 'customGroup' },
                 ]}
                 formControl={formControl}
@@ -988,7 +1099,12 @@ export const CippApplicationDeployDrawer = ({
               <Grid size={{ xs: 12 }}>
                 {singleTenant ? (
                   <CippFormComponent
-                    {...getGroupPickerField(groupTenant, 'groupTargets', 'Group(s)', true)}
+                    {...getGroupPickerField(
+                      groupTenant,
+                      'groupTargets',
+                      'Group(s)',
+                      true
+                    )}
                     formControl={formControl}
                   />
                 ) : (
@@ -997,7 +1113,9 @@ export const CippApplicationDeployDrawer = ({
                     label="Custom Group Names separated by comma. Wildcards (*) are allowed"
                     name="customGroup"
                     formControl={formControl}
-                    validators={{ required: 'Please specify custom group names' }}
+                    validators={{
+                      required: 'Please specify custom group names',
+                    }}
                   />
                 )}
               </Grid>
@@ -1015,7 +1133,7 @@ export const CippApplicationDeployDrawer = ({
                       groupTenant,
                       'excludeGroupTargets',
                       'Exclude group(s) (Optional)',
-                      false,
+                      false
                     )}
                     formControl={formControl}
                   />
@@ -1031,9 +1149,62 @@ export const CippApplicationDeployDrawer = ({
             </CippFormCondition>
             <CippFormCondition
               formControl={formControl}
+              field="AssignTo"
+              compareType="isNot"
+              compareValue="On"
+              clearOnHide={false}
+            >
+              <Grid size={{ xs: 12 }}>
+                {singleTenant ? (
+                  <CippFormComponent
+                    type="autoComplete"
+                    label="Assignment Filter (Optional)"
+                    name="assignmentFilter"
+                    multiple={false}
+                    creatable={false}
+                    formControl={formControl}
+                    api={{
+                      url: '/api/ListAssignmentFilters',
+                      tenantFilter: groupTenant,
+                      queryKey: `ListAssignmentFilters-${groupTenant}`,
+                      labelField: (filter) => filter.displayName,
+                      valueField: 'displayName',
+                    }}
+                    helperText="Choose an Intune assignment filter from the selected tenant."
+                  />
+                ) : (
+                  <CippFormComponent
+                    type="textField"
+                    label="Assignment Filter Name (Optional)"
+                    name="assignmentFilterName"
+                    formControl={formControl}
+                    disableVariables
+                    helperText="Use the filter's display name. Wildcards (*) are allowed, and the filter must exist in each selected tenant."
+                  />
+                )}
+              </Grid>
+              <Grid size={{ xs: 12 }}>
+                <CippFormComponent
+                  type="radio"
+                  name="assignmentFilterType"
+                  label="Assignment Filter Mode"
+                  options={assignmentFilterTypeOptions}
+                  defaultValue="include"
+                  formControl={formControl}
+                  helperText="Choose whether to include or exclude devices matching the filter."
+                />
+              </Grid>
+            </CippFormCondition>
+            <CippFormCondition
+              formControl={formControl}
               field="appType.value"
               compareType="isOneOf"
-              compareValue={['mspApp', 'StoreApp', 'chocolateyApp', 'win32ScriptApp']}
+              compareValue={[
+                'mspApp',
+                'StoreApp',
+                'chocolateyApp',
+                'win32ScriptApp',
+              ]}
             >
               <CippFormCondition
                 formControl={formControl}

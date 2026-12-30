@@ -19,6 +19,8 @@ function Invoke-AddStoreApp {
     # carry the display names for logging and as a fallback if the ids are ever dropped.
     $GroupIds = @($Request.Body.GroupIds | Where-Object { $_ })
     $ExcludeGroupIds = @($Request.Body.ExcludeGroupIds | Where-Object { $_ })
+    $AssignmentFilterName = ([string]$Request.Body.AssignmentFilterName).Trim()
+    $AssignmentFilterType = if ([string]$Request.Body.AssignmentFilterType -eq 'exclude') { 'exclude' } else { 'include' }
 
     # winGetAppInstallExperience only supports runAsAccount (no restart behavior). Default to
     # system when the toggle is absent so older callers keep the previous behavior.
@@ -36,7 +38,7 @@ function Invoke-AddStoreApp {
     $Tenants = (Resolve-CippBulkSelectedTenant -Request $Request -SelectedTenants $Request.Body.selectedTenants).defaultDomainName
     $Results = foreach ($Tenant in $Tenants) {
         try {
-            $CompleteObject = [PSCustomObject]@{
+            $CompleteObject = [ordered]@{
                 tenant             = $Tenant
                 ApplicationName    = $WinGetApp.ApplicationName
                 assignTo           = $assignTo
@@ -47,7 +49,12 @@ function Invoke-AddStoreApp {
                 AlsoAvailable      = $Request.Body.AlsoAvailable
                 type               = 'WinGet'
                 IntuneBody         = $WinGetData
-            } | ConvertTo-Json -Depth 15
+            }
+            if ($AssignmentFilterName) {
+                $CompleteObject['AssignmentFilterName'] = $AssignmentFilterName
+                $CompleteObject['AssignmentFilterType'] = $AssignmentFilterType
+            }
+            $CompleteObject = $CompleteObject | ConvertTo-Json -Depth 15
             $Table = Get-CippTable -tablename 'apps'
             $Table.Force = $true
             Add-CIPPAzDataTableEntity @Table -Entity @{

@@ -191,6 +191,23 @@ Describe 'Invoke-AddAppTemplate' {
         $script:LastEntity.JSON | Should -Match '"firefox"'
     }
 
+    It 'keeps the assignment filter fields in the saved template config' {
+        $Request = New-TemplateRequest -Apps @(
+            [pscustomobject]@{
+                appType = 'chocolateyApp'
+                appName = 'Firefox'
+                config  = (@{ applicationName = 'Firefox'; packagename = 'firefox'; AssignTo = 'AllDevices'; AssignmentFilterName = 'Corp Devices'; AssignmentFilterType = 'exclude' } | ConvertTo-Json -Depth 15 -Compress)
+            }
+        )
+
+        $Response = Invoke-AddAppTemplate -Request $Request -TriggerMetadata $null
+
+        $Response.StatusCode | Should -Be ([System.Net.HttpStatusCode]::OK)
+        $SavedConfig = (($script:LastEntity.JSON | ConvertFrom-Json).Apps[0].config | ConvertFrom-Json)
+        $SavedConfig.AssignmentFilterName | Should -Be 'Corp Devices'
+        $SavedConfig.AssignmentFilterType | Should -Be 'exclude'
+    }
+
     Context 'uploaded Win32 packages' {
         BeforeAll {
             $script:PackageId = '6f1c2a3b-1111-2222-3333-444455556666'

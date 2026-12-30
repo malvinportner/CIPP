@@ -76,3 +76,56 @@ Describe 'Invoke-AddChocoApp install command' {
         $script:Queued.Count | Should -Be 0
     }
 }
+
+Describe 'Invoke-AddChocoApp assignment filter' {
+    BeforeEach {
+        $script:Rows = [System.Collections.Generic.List[object]]::new()
+        Mock Write-LogMessage { }
+        Mock Resolve-CippBulkSelectedTenant { [pscustomobject]@{ defaultDomainName = 'north.example' } }
+        Mock Add-CIPPAzDataTableEntity { $script:Rows.Add(($Entity.JSON | ConvertFrom-Json)) }
+    }
+
+    It 'copies the filter and defaults its type to include' {
+        $Request = [pscustomobject]@{
+            Params  = @{ CIPPEndpoint = 'AddChocoApp' }
+            Headers = @{}
+            Body    = [pscustomobject]@{
+                PackageName = 'git'; ApplicationName = 'Git'
+                AssignmentFilterName = ' Corp Devices '
+            }
+        }
+        $null = Invoke-AddChocoApp -Request $Request
+
+        $script:Rows[0].AssignmentFilterName | Should -BeExactly 'Corp Devices'
+        $script:Rows[0].AssignmentFilterType | Should -BeExactly 'include'
+    }
+
+    It 'keeps the exclude filter type' {
+        $Request = [pscustomobject]@{
+            Params  = @{ CIPPEndpoint = 'AddChocoApp' }
+            Headers = @{}
+            Body    = [pscustomobject]@{
+                PackageName = 'git'; ApplicationName = 'Git'
+                AssignmentFilterName = 'Corp Devices'; AssignmentFilterType = 'exclude'
+            }
+        }
+        $null = Invoke-AddChocoApp -Request $Request
+
+        $script:Rows[0].AssignmentFilterType | Should -BeExactly 'exclude'
+    }
+
+    It 'omits the filter keys when the name is blank' {
+        $Request = [pscustomobject]@{
+            Params  = @{ CIPPEndpoint = 'AddChocoApp' }
+            Headers = @{}
+            Body    = [pscustomobject]@{
+                PackageName = 'git'; ApplicationName = 'Git'
+                AssignmentFilterName = ''; AssignmentFilterType = 'exclude'
+            }
+        }
+        $null = Invoke-AddChocoApp -Request $Request
+
+        $script:Rows[0].PSObject.Properties.Name | Should -Not -Contain 'AssignmentFilterName'
+        $script:Rows[0].PSObject.Properties.Name | Should -Not -Contain 'AssignmentFilterType'
+    }
+}

@@ -28,6 +28,24 @@ Describe 'ConvertFrom-CippAppConfig' {
     It 'falls back to the duplicate when the canonical key has no value' {
         ('{"assignTo":"AllDevices","AssignTo":""}' | ConvertFrom-CippAppConfig).AssignTo |
             Should -Be 'AllDevices'
+        ('{"AssignTo":"","assignTo":"AllDevices"}' | ConvertFrom-CippAppConfig).AssignTo |
+            Should -Be 'AllDevices'
+    }
+
+    It 'keeps the canonical filter keys over stale duplicates in either order' {
+        $First = '{"assignmentFilterName":"Old","AssignmentFilterName":"Corp Devices","assignmentFilterType":"exclude","AssignmentFilterType":"include"}' | ConvertFrom-CippAppConfig
+        $Second = '{"AssignmentFilterName":"Corp Devices","assignmentFilterName":"Old","AssignmentFilterType":"include","assignmentFilterType":"exclude"}' | ConvertFrom-CippAppConfig
+
+        foreach ($Config in @($First, $Second)) {
+            $Config.AssignmentFilterName | Should -Be 'Corp Devices'
+            $Config.AssignmentFilterType | Should -Be 'include'
+            $Config.PSObject.Properties.Name | Should -HaveCount 2
+        }
+    }
+
+    It 'falls back to a duplicate filter value when the canonical key is empty' {
+        ('{"AssignmentFilterName":"","assignmentFilterName":"Corp Devices"}' | ConvertFrom-CippAppConfig).AssignmentFilterName |
+            Should -Be 'Corp Devices'
     }
 
     It 'collapses a collision on a key with no canonical spelling' {

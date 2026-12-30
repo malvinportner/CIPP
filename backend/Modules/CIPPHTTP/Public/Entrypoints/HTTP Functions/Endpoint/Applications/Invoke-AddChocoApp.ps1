@@ -40,6 +40,8 @@ function Invoke-AddChocoApp {
     # carry the display names for logging and as a fallback if the ids are ever dropped.
     $GroupIds = @($Request.Body.GroupIds | Where-Object { $_ })
     $ExcludeGroupIds = @($Request.Body.ExcludeGroupIds | Where-Object { $_ })
+    $AssignmentFilterName = ([string]$Request.Body.AssignmentFilterName).Trim()
+    $AssignmentFilterType = if ([string]$Request.Body.AssignmentFilterType -eq 'exclude') { 'exclude' } else { 'include' }
     $intuneBody.description = $ChocoApp.description
     $intuneBody.displayName = $ChocoApp.ApplicationName
     $intuneBody.installExperience.runAsAccount = if ($ChocoApp.InstallAsSystem) { 'system' } else { 'user' }
@@ -69,7 +71,7 @@ function Invoke-AddChocoApp {
             $CommandLine = $TenantIntuneBody.installCommandLine
             if ($Tenant -eq 'AllTenants') { $TenantIntuneBody = $null }
 
-            $CompleteObject = [PSCustomObject]@{
+            $CompleteObject = [ordered]@{
                 tenant             = $Tenant
                 ApplicationName    = $ChocoApp.ApplicationName
                 cmdLine            = $CommandLine
@@ -86,7 +88,12 @@ function Invoke-AddChocoApp {
                 InstallationIntent = $Request.Body.InstallationIntent
                 AlsoAvailable      = $Request.Body.AlsoAvailable
                 IntuneBody         = $TenantIntuneBody
-            } | ConvertTo-Json -Depth 15
+            }
+            if ($AssignmentFilterName) {
+                $CompleteObject['AssignmentFilterName'] = $AssignmentFilterName
+                $CompleteObject['AssignmentFilterType'] = $AssignmentFilterType
+            }
+            $CompleteObject = $CompleteObject | ConvertTo-Json -Depth 15
             $Table = Get-CippTable -tablename 'apps'
             $Table.Force = $true
             Add-CIPPAzDataTableEntity @Table -Entity @{

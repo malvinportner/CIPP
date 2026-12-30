@@ -30,7 +30,7 @@ function ConvertFrom-CippAppConfig {
     begin {
         # Canonical casing, matching the template editor form field names in
         # CippAppTemplateDrawer.jsx - that form is the source of truth for a config.
-        $CanonicalKeys = @('AssignTo', 'customGroup', 'excludeGroup', 'applicationName')
+        $CanonicalKeys = @('AssignTo', 'customGroup', 'excludeGroup', 'applicationName', 'AssignmentFilterName', 'AssignmentFilterType')
     }
 
     process {
@@ -40,15 +40,34 @@ function ConvertFrom-CippAppConfig {
         $Config = [ordered]@{}
 
         foreach ($Key in $Parsed.Keys) {
-            # $Config is case-insensitive, so Contains() hits on a key already present under a
-            # different casing. Keep what is there unless the incoming one is the canonical
-            # spelling AND actually has a value.
-            if ($Config.Contains($Key)) {
-                $IsCanonical = $Key -cin $CanonicalKeys
-                $IsEmpty = [string]::IsNullOrWhiteSpace([string]$Parsed[$Key])
-                if (-not $IsCanonical -or $IsEmpty) { continue }
+            if (-not $Config.Contains($Key)) {
+                $Config[$Key] = $Parsed[$Key]
+                continue
             }
-            $Config[$Key] = $Parsed[$Key]
+            # $Config is case-insensitive, so Contains() hits on a key already present under a
+            # different casing. Canonical spelling wins when it carries a value; when the
+            # existing value is the empty one, the non-empty value fills it regardless of order.
+            $ExistingKey = foreach ($Candidate in $Config.Keys) {
+                if ($Candidate -ieq $Key) { $Candidate; break }
+            }
+            $IncomingIsCanonical = $Key -cin $CanonicalKeys
+            $ExistingIsCanonical = $ExistingKey -cin $CanonicalKeys
+            $IncomingEmpty = [string]::IsNullOrWhiteSpace([string]$Parsed[$Key])
+            $ExistingEmpty = [string]::IsNullOrWhiteSpace([string]$Config[$ExistingKey])
+            if ($IncomingEmpty) { continue }
+            if ($ExistingEmpty) {
+                if ($ExistingIsCanonical -and -not $IncomingIsCanonical) {
+                    $Config[$ExistingKey] = $Parsed[$Key]
+                } else {
+                    $Config.Remove($ExistingKey)
+                    $Config[$Key] = $Parsed[$Key]
+                }
+                continue
+            }
+            if ($IncomingIsCanonical -and -not $ExistingIsCanonical) {
+                $Config.Remove($ExistingKey)
+                $Config[$Key] = $Parsed[$Key]
+            }
         }
 
         return [PSCustomObject]$Config

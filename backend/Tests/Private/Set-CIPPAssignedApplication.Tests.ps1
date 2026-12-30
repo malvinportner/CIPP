@@ -75,7 +75,44 @@ Describe 'Set-CIPPAssignedApplication include target' {
             $null = Set-CIPPAssignedApplication -GroupName 'Sales Users' -AssignmentFilterName 'CIPPTestWin' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant
 
             Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
-                ($body | ConvertFrom-Json).mobileAppAssignments.target.deviceAndAppManagementAssignmentFilterId -eq 'filter-1'
+                $Target = ($body | ConvertFrom-Json).mobileAppAssignments.target
+                $Target.deviceAndAppManagementAssignmentFilterId -eq 'filter-1' -and
+                $Target.deviceAndAppManagementAssignmentFilterType -eq 'include'
+            }
+        }
+
+        It 'defaults a blank filter type to include' {
+            $null = Set-CIPPAssignedApplication -GroupName 'Sales Users' -AssignmentFilterName 'CIPPTestWin' -AssignmentFilterType '' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant
+
+            Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
+                ($body | ConvertFrom-Json).mobileAppAssignments.target.deviceAndAppManagementAssignmentFilterType -eq 'include'
+            }
+        }
+
+        It 'normalizes an uppercase exclude type and applies it only to non-exclusion targets' {
+            $null = Set-CIPPAssignedApplication -GroupName 'AllUsers' -ExcludeGroupIds @('33333333-3333-3333-3333-333333333333') -AssignmentFilterName '  CIPPTestWin  ' -AssignmentFilterType 'EXCLUDE' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant -AssignmentMode 'replace'
+
+            Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
+                $Assignments = @(($body | ConvertFrom-Json).mobileAppAssignments)
+                $Include = $Assignments.Where({ $_.target.'@odata.type' -ne '#microsoft.graph.exclusionGroupAssignmentTarget' })
+                $Exclude = $Assignments.Where({ $_.target.'@odata.type' -eq '#microsoft.graph.exclusionGroupAssignmentTarget' })
+                @($Include).Count -eq 1 -and
+                $Include[0].target.deviceAndAppManagementAssignmentFilterId -eq 'filter-1' -and
+                $Include[0].target.deviceAndAppManagementAssignmentFilterType -eq 'exclude' -and
+                @($Exclude).Count -eq 1 -and
+                $null -eq $Exclude[0].target.deviceAndAppManagementAssignmentFilterId -and
+                $null -eq $Exclude[0].target.deviceAndAppManagementAssignmentFilterType
+            }
+        }
+
+        It 'ignores a whitespace-only filter name' {
+            $null = Set-CIPPAssignedApplication -GroupName 'Sales Users' -AssignmentFilterName '   ' -AssignmentFilterType 'exclude' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant
+
+            Should -Invoke New-GraphGetRequest -Times 0 -Exactly -ParameterFilter { $uri -like '*assignmentFilters*' }
+            Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
+                $Target = ($body | ConvertFrom-Json).mobileAppAssignments.target
+                $null -eq $Target.deviceAndAppManagementAssignmentFilterId -and
+                $null -eq $Target.deviceAndAppManagementAssignmentFilterType
             }
         }
     }

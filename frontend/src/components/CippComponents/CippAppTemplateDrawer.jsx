@@ -27,6 +27,10 @@ import { CippMacAppPackageFields } from './CippMacAppPackageFields'
 import { downloadAppPackage } from '../../utils/intunewin-package'
 import edgeLanguageList from '../../data/edgeLanguageList.json'
 import officeLanguageList from '../../data/officeLanguageList.json'
+import {
+  assignmentFilterTypeOptions,
+  normalizeAssignmentFilter,
+} from '../../utils/assignment-filters'
 
 const appTypeLabels = {
   mspApp: 'MSP Vendor App',
@@ -37,6 +41,19 @@ const appTypeLabels = {
   win32ScriptApp: 'Custom Application',
   win32PackageApp: 'Win32 App (.exe, .msi or .intunewin)',
   macOSPackageApp: 'macOS Package (.pkg/.dmg)',
+}
+
+const normalizeAppConfig = (formData) => {
+  const config = { ...formData }
+  const filterName = config.AssignmentFilterName
+  const filterType = config.AssignmentFilterType
+  delete config.AssignmentFilterName
+  delete config.AssignmentFilterType
+  if (config.AssignTo !== 'On') {
+    const filter = normalizeAssignmentFilter(filterName, filterType)
+    if (filter) Object.assign(config, filter)
+  }
+  return config
 }
 
 export const CippAppTemplateDrawer = ({
@@ -92,7 +109,10 @@ export const CippAppTemplateDrawer = ({
       const loadedApps = appsArray.map((app) => ({
         appType: app.appType,
         appName: app.appName,
-        config: typeof app.config === 'string' ? app.config : JSON.stringify(app.config),
+        config:
+          typeof app.config === 'string'
+            ? app.config
+            : JSON.stringify(app.config),
       }))
       setApps(loadedApps)
       setDrawerVisible(true)
@@ -115,11 +135,23 @@ export const CippAppTemplateDrawer = ({
   const updateSearchSelection = useCallback(
     (searchQuerySelection) => {
       if (searchQuerySelection) {
-        formControl.setValue('packagename', searchQuerySelection.value.packagename)
-        formControl.setValue('applicationName', searchQuerySelection.value.applicationName)
-        formControl.setValue('description', searchQuerySelection.value.description)
+        formControl.setValue(
+          'packagename',
+          searchQuerySelection.value.packagename
+        )
+        formControl.setValue(
+          'applicationName',
+          searchQuerySelection.value.applicationName
+        )
+        formControl.setValue(
+          'description',
+          searchQuerySelection.value.description
+        )
         if (searchQuerySelection.value.customRepo) {
-          formControl.setValue('customRepo', searchQuerySelection.value.customRepo)
+          formControl.setValue(
+            'customRepo',
+            searchQuerySelection.value.customRepo
+          )
         }
       }
     },
@@ -138,10 +170,14 @@ export const CippAppTemplateDrawer = ({
 
   // Only a saved package can be downloaded; one uploaded in this session still has its packageUpload
   const getSavedPackageId = (app) => {
-    if (app.appType !== 'win32PackageApp' && app.appType !== 'macOSPackageApp') return null
+    if (app.appType !== 'win32PackageApp' && app.appType !== 'macOSPackageApp')
+      return null
     try {
-      const config = typeof app.config === 'string' ? JSON.parse(app.config) : app.config
-      return config?.packageId && !config?.packageUpload ? config.packageId : null
+      const config =
+        typeof app.config === 'string' ? JSON.parse(app.config) : app.config
+      return config?.packageId && !config?.packageUpload
+        ? config.packageId
+        : null
     } catch {
       return null
     }
@@ -156,7 +192,11 @@ export const CippAppTemplateDrawer = ({
         post: (url, data) => downloadCall.mutateAsync({ url, data }),
       })
     } catch (error) {
-      setDownloadError(String(error?.response?.data?.Results ?? error?.message ?? 'Download failed'))
+      setDownloadError(
+        String(
+          error?.response?.data?.Results ?? error?.message ?? 'Download failed'
+        )
+      )
     } finally {
       setDownloadingIndex(null)
     }
@@ -183,7 +223,8 @@ export const CippAppTemplateDrawer = ({
 
   const getAppName = (formData) => {
     const type = formData.appType?.value
-    if (type === 'mspApp') return formData.displayName || formData.rmmname?.label || 'MSP App'
+    if (type === 'mspApp')
+      return formData.displayName || formData.rmmname?.label || 'MSP App'
     if (type === 'officeApp') return 'Microsoft 365 Apps'
     if (type === 'edgeApp') return 'Microsoft Edge'
     return formData.applicationName || formData.packagename || 'Unnamed App'
@@ -196,7 +237,7 @@ export const CippAppTemplateDrawer = ({
     const appEntry = {
       appType: formData.appType.value,
       appName: getAppName(formData),
-      config: JSON.stringify(formData),
+      config: JSON.stringify(normalizeAppConfig(formData)),
     }
 
     setApps((prev) => [...prev, appEntry])
@@ -213,7 +254,7 @@ export const CippAppTemplateDrawer = ({
         updated.push({
           appType: currentForm.appType.value,
           appName: getAppName(currentForm),
-          config: JSON.stringify(currentForm),
+          config: JSON.stringify(normalizeAppConfig(currentForm)),
         })
       }
       return updated.filter((_, i) => i !== index)
@@ -232,7 +273,8 @@ export const CippAppTemplateDrawer = ({
     if (config.IntuneBody) {
       const body = config.IntuneBody
       if (!config.applicationName) {
-        config.applicationName = config.ApplicationName || body.displayName || ''
+        config.applicationName =
+          config.ApplicationName || body.displayName || ''
       }
       delete config.ApplicationName
       if (!config.description) config.description = body.description || ''
@@ -260,6 +302,17 @@ export const CippAppTemplateDrawer = ({
     // cannot read an object holding two casings of one key.
     if (!config.AssignTo && config.assignTo) config.AssignTo = config.assignTo
     delete config.assignTo
+    if (!config.AssignmentFilterName && config.assignmentFilterName) {
+      config.AssignmentFilterName = config.assignmentFilterName
+    }
+    if (!config.AssignmentFilterType && config.assignmentFilterType) {
+      config.AssignmentFilterType = config.assignmentFilterType
+    }
+    delete config.assignmentFilterName
+    delete config.assignmentFilterType
+    if (config.AssignmentFilterName && !config.AssignmentFilterType) {
+      config.AssignmentFilterType = 'include'
+    }
     formControl.reset({ appType: config.appType })
     setTimeout(() => {
       Object.entries(config).forEach(([key, value]) => {
@@ -289,7 +342,7 @@ export const CippAppTemplateDrawer = ({
       allApps.push({
         appType: currentForm.appType.value,
         appName: getAppName(currentForm),
-        config: JSON.stringify(currentForm),
+        config: JSON.stringify(normalizeAppConfig(currentForm)),
       })
     }
 
@@ -322,12 +375,17 @@ export const CippAppTemplateDrawer = ({
   return (
     <>
       {!onClose && (
-        <Button onClick={() => setDrawerVisible(true)} startIcon={<CippIcons.Add />}>
+        <Button
+          onClick={() => setDrawerVisible(true)}
+          startIcon={<CippIcons.Add />}
+        >
           {buttonText}
         </Button>
       )}
       <CippOffCanvas
-        title={editGUID ? 'Edit Application Template' : 'Create Application Template'}
+        title={
+          editGUID ? 'Edit Application Template' : 'Create Application Template'
+        }
         visible={drawerVisible}
         onClose={handleClose}
         size="xl"
@@ -384,7 +442,11 @@ export const CippAppTemplateDrawer = ({
                 Apps in this template:
               </Typography>
               {downloadError && (
-                <Alert severity="error" sx={{ mb: 1 }} onClose={() => setDownloadError(null)}>
+                <Alert
+                  severity="error"
+                  sx={{ mb: 1 }}
+                  onClose={() => setDownloadError(null)}
+                >
                   {downloadError}
                 </Alert>
               )}
@@ -407,7 +469,9 @@ export const CippAppTemplateDrawer = ({
                             <span>
                               <IconButton
                                 aria-label="Download installer"
-                                onClick={() => handleDownloadApp(index, savedPackageId)}
+                                onClick={() =>
+                                  handleDownloadApp(index, savedPackageId)
+                                }
                                 disabled={downloadingIndex !== null}
                                 size="small"
                               >
@@ -420,10 +484,18 @@ export const CippAppTemplateDrawer = ({
                             </span>
                           </Tooltip>
                         )}
-                        <IconButton onClick={() => handleEditApp(index)} size="small">
+                        <IconButton
+                          aria-label={`Edit ${app.appName}`}
+                          onClick={() => handleEditApp(index)}
+                          size="small"
+                        >
                           <CippIcons.Edit fontSize="small" />
                         </IconButton>
-                        <IconButton edge="end" onClick={() => handleRemoveApp(index)} size="small">
+                        <IconButton
+                          edge="end"
+                          onClick={() => handleRemoveApp(index)}
+                          size="small"
+                        >
                           <CippIcons.Delete fontSize="small" />
                         </IconButton>
                       </ListItemSecondaryAction>
@@ -454,8 +526,14 @@ export const CippAppTemplateDrawer = ({
                 { label: 'Microsoft Office', value: 'officeApp' },
                 { label: 'Microsoft Edge', value: 'edgeApp' },
                 { label: 'Custom Application', value: 'win32ScriptApp' },
-                { label: 'Win32 App (.exe, .msi or .intunewin)', value: 'win32PackageApp' },
-                { label: 'macOS Package (.pkg/.dmg)', value: 'macOSPackageApp' },
+                {
+                  label: 'Win32 App (.exe, .msi or .intunewin)',
+                  value: 'win32PackageApp',
+                },
+                {
+                  label: 'macOS Package (.pkg/.dmg)',
+                  value: 'macOSPackageApp',
+                },
               ]}
               multiple={false}
               formControl={formControl}
@@ -496,11 +574,12 @@ export const CippAppTemplateDrawer = ({
             </Grid>
             <Grid size={{ xs: 12, md: 5 }}>
               <Alert severity="info">
-                Enter tenant-specific parameters (keys, URLs, IDs) below. You can enter a literal
-                value that is the same for every tenant, or reference a CIPP custom variable like{' '}
-                <code>%DattoSiteID%</code> (type <code>%</code> to browse). Variables are resolved
-                per tenant at deployment, so define the value once per tenant in your CIPP custom
-                variables and reuse this template everywhere.
+                Enter tenant-specific parameters (keys, URLs, IDs) below. You
+                can enter a literal value that is the same for every tenant, or
+                reference a CIPP custom variable like <code>%DattoSiteID%</code>{' '}
+                (type <code>%</code> to browse). Variables are resolved per
+                tenant at deployment, so define the value once per tenant in
+                your CIPP custom variables and reuse this template everywhere.
               </Alert>
             </Grid>
 
@@ -656,7 +735,9 @@ export const CippAppTemplateDrawer = ({
             </Grid>
             <Grid size={{ xs: 12 }}>
               <Button
-                onClick={() => searchApp(formControl.getValues('searchQuery'), 'StoreApp')}
+                onClick={() =>
+                  searchApp(formControl.getValues('searchQuery'), 'StoreApp')
+                }
                 disabled={winGetSearchResults.isPending}
               >
                 Search
@@ -738,7 +819,9 @@ export const CippAppTemplateDrawer = ({
             </Grid>
             <Grid size={{ xs: 12 }}>
               <Button
-                onClick={() => searchApp(formControl.getValues('searchQuery'), 'choco')}
+                onClick={() =>
+                  searchApp(formControl.getValues('searchQuery'), 'choco')
+                }
                 disabled={ChocosearchResults.isPending}
               >
                 Search
@@ -864,7 +947,10 @@ export const CippAppTemplateDrawer = ({
                   { value: 'firstReleaseCurrent', label: 'Current (Preview)' },
                   { value: 'monthlyEnterprise', label: 'Monthly Enterprise' },
                   { value: 'deferred', label: 'Semi-Annual Enterprise' },
-                  { value: 'firstReleaseDeferred', label: 'Semi-Annual Enterprise (Preview)' },
+                  {
+                    value: 'firstReleaseDeferred',
+                    label: 'Semi-Annual Enterprise (Preview)',
+                  },
                 ]}
                 multiple={false}
                 formControl={formControl}
@@ -932,12 +1018,19 @@ export const CippAppTemplateDrawer = ({
                   formControl={formControl}
                   multiline
                   rows={10}
-                  validators={{ required: 'Please provide custom XML configuration' }}
+                  validators={{
+                    required: 'Please provide custom XML configuration',
+                  }}
                 />
                 <Alert severity="info" sx={{ mt: 1 }}>
-                  Provide a custom Office Configuration XML. When using custom XML, all other Office
-                  configuration options above will be ignored. See{' '}
-                  <a href="https://config.office.com/" target="_blank" rel="noopener noreferrer">
+                  Provide a custom Office Configuration XML. When using custom
+                  XML, all other Office configuration options above will be
+                  ignored. See{' '}
+                  <a
+                    href="https://config.office.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     Office Customization Tool
                   </a>{' '}
                   to generate XML.
@@ -1057,7 +1150,8 @@ export const CippAppTemplateDrawer = ({
                   multiline
                   rows={6}
                   validators={{
-                    required: 'Detection script is required when using script detection',
+                    required:
+                      'Detection script is required when using script detection',
                   }}
                 />
               </Grid>
@@ -1127,7 +1221,10 @@ export const CippAppTemplateDrawer = ({
             compareType="is"
             compareValue="win32PackageApp"
           >
-            <CippAppPackageFields formControl={formControl} onBusyChange={setPackageBusy} />
+            <CippAppPackageFields
+              formControl={formControl}
+              onBusyChange={setPackageBusy}
+            />
           </CippFormCondition>
           <CippFormCondition
             formControl={formControl}
@@ -1135,7 +1232,10 @@ export const CippAppTemplateDrawer = ({
             compareType="is"
             compareValue="macOSPackageApp"
           >
-            <CippMacAppPackageFields formControl={formControl} onBusyChange={setPackageBusy} />
+            <CippMacAppPackageFields
+              formControl={formControl}
+              onBusyChange={setPackageBusy}
+            />
           </CippFormCondition>
 
           {/* Assignment (shared across all types) */}
@@ -1149,7 +1249,10 @@ export const CippAppTemplateDrawer = ({
                   { label: 'Do Not Assign', value: 'On' },
                   { label: 'Assign to All Users', value: 'allLicensedUsers' },
                   { label: 'Assign to All Devices', value: 'AllDevices' },
-                  { label: 'Assign to All Users and Devices', value: 'AllDevicesAndUsers' },
+                  {
+                    label: 'Assign to All Users and Devices',
+                    value: 'AllDevicesAndUsers',
+                  },
                   { label: 'Assign to Custom Group', value: 'customGroup' },
                 ]}
                 formControl={formControl}
@@ -1187,11 +1290,48 @@ export const CippAppTemplateDrawer = ({
               />
             </Grid>
           </CippFormCondition>
+          {applicationType?.value && (
+            <CippFormCondition
+              formControl={formControl}
+              field="AssignTo"
+              compareType="isNot"
+              compareValue="On"
+              clearOnHide={false}
+            >
+              <Grid size={{ xs: 12 }}>
+                <CippFormComponent
+                  type="textField"
+                  label="Assignment Filter Name (Optional)"
+                  name="AssignmentFilterName"
+                  formControl={formControl}
+                  disableVariables
+                  helperText="The display name of an Intune assignment filter. Wildcards (*) are allowed, and the same name must exist in each tenant the template is deployed to."
+                />
+              </Grid>
+              <Grid size={{ xs: 12 }}>
+                <CippFormComponent
+                  type="radio"
+                  name="AssignmentFilterType"
+                  label="Assignment Filter Mode"
+                  options={assignmentFilterTypeOptions}
+                  defaultValue="include"
+                  formControl={formControl}
+                  helperText="Choose whether to include or exclude devices matching the filter."
+                />
+              </Grid>
+            </CippFormCondition>
+          )}
           <CippFormCondition
             formControl={formControl}
             field="appType.value"
             compareType="isOneOf"
-            compareValue={['mspApp', 'StoreApp', 'chocolateyApp', 'win32ScriptApp', 'win32PackageApp']}
+            compareValue={[
+              'mspApp',
+              'StoreApp',
+              'chocolateyApp',
+              'win32ScriptApp',
+              'win32PackageApp',
+            ]}
           >
             <CippFormCondition
               formControl={formControl}

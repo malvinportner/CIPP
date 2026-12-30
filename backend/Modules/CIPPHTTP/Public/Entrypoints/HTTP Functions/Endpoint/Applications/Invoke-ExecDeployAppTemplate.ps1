@@ -145,22 +145,22 @@ function Invoke-ExecDeployAppTemplate {
                 if ($HandlerStatus -eq 207) {
                     $Partial++
                     $PartialText = "Partially deployed app '$($App.appName)' ($AppType) from template $($TemplateId): $($DeployedResult -join '; ')"
-                    Write-LogMessage -headers $Headers -API $APIName -message $PartialText -Sev 'Warning'
+                    Write-LogMessage -headers $Headers -API $APIName -tenant 'Global' -message $PartialText -Sev 'Warning'
                     $DeployedResult
                 } elseif ($HandlerStatus -ge 200 -and $HandlerStatus -lt 300) {
-                    Write-LogMessage -headers $Headers -API $APIName -message "Deployed app '$($App.appName)' ($AppType) from template $TemplateId" -Sev 'Info'
+                    Write-LogMessage -headers $Headers -API $APIName -tenant 'Global' -message "Deployed app '$($App.appName)' ($AppType) from template $TemplateId" -Sev 'Info'
                     $DeployedResult
                 } else {
                     $Failed++
                     $FailureText = "Failed to deploy app '$($App.appName)' ($AppType) from template $($TemplateId): $($DeployedResult -join '; ')"
-                    Write-LogMessage -headers $Headers -API $APIName -message $FailureText -Sev 'Error'
+                    Write-LogMessage -headers $Headers -API $APIName -tenant 'Global' -message $FailureText -Sev 'Error'
                     $FailureText
                 }
             } catch {
                 $Failed++
                 $ErrorMessage = Get-CippException -Exception $_
                 "Failed '$($App.appName)': $($ErrorMessage.NormalizedError)"
-                Write-LogMessage -headers $Headers -API $APIName -message "Failed to deploy app '$($App.appName)' from template: $($ErrorMessage.NormalizedError)" -Sev 'Error' -LogData $ErrorMessage
+                Write-LogMessage -headers $Headers -API $APIName -tenant 'Global' -message "Failed to deploy app '$($App.appName)' from template: $($ErrorMessage.NormalizedError)" -Sev 'Error' -LogData $ErrorMessage
             }
         }
 
@@ -171,7 +171,7 @@ function Invoke-ExecDeployAppTemplate {
     } catch {
         $ErrorMessage = Get-CippException -Exception $_
         $Results = "Failed to deploy app template: $($ErrorMessage.NormalizedError)"
-        Write-LogMessage -headers $Headers -API $APIName -message $Results -Sev 'Error' -LogData $ErrorMessage
+        Write-LogMessage -headers $Headers -API $APIName -tenant 'Global' -message $Results -Sev 'Error' -LogData $ErrorMessage
         $StatusCode = [HttpStatusCode]::InternalServerError
     }
 

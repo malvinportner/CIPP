@@ -195,6 +195,7 @@ Describe 'Set-CIPPAssignedApplication include target' {
             Mock -CommandName New-GraphGetRequest -ParameterFilter { $uri -like '*/assignmentFilters' } -MockWith {
                 @(
                     [PSCustomObject]@{ id = 'wildcard-match'; displayName = 'Corp Devices' }
+                    [PSCustomObject]@{ id = 'literal-star'; displayName = 'Corp*' }
                     [PSCustomObject]@{ id = 'bracket-match'; displayName = '[Corp] Windows' }
                     [PSCustomObject]@{ id = 'exact-match'; displayName = 'Corp' }
                 )
@@ -209,7 +210,15 @@ Describe 'Set-CIPPAssignedApplication include target' {
             }
         }
 
-        It 'prefers an exact name match over an earlier wildcard match' {
+        It 'prefers a literal exact name over an earlier wildcard match' {
+            $null = Set-CIPPAssignedApplication -GroupName 'Sales Users' -AssignmentFilterName 'Corp*' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant
+
+            Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
+                ($body | ConvertFrom-Json).mobileAppAssignments.target.deviceAndAppManagementAssignmentFilterId -eq 'literal-star'
+            }
+        }
+
+        It 'matches an exact display name' {
             $null = Set-CIPPAssignedApplication -GroupName 'Sales Users' -AssignmentFilterName 'Corp' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant
 
             Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
@@ -218,7 +227,7 @@ Describe 'Set-CIPPAssignedApplication include target' {
         }
 
         It 'still supports wildcard filter names' {
-            $null = Set-CIPPAssignedApplication -GroupName 'Sales Users' -AssignmentFilterName 'Corp*' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant
+            $null = Set-CIPPAssignedApplication -GroupName 'Sales Users' -AssignmentFilterName 'Corp D*' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant
 
             Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
                 ($body | ConvertFrom-Json).mobileAppAssignments.target.deviceAndAppManagementAssignmentFilterId -eq 'wildcard-match'

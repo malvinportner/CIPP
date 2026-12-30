@@ -105,7 +105,7 @@ Describe 'Invoke-ExecDeployAppTemplate' {
         $Response.StatusCode | Should -Be ([HttpStatusCode]::MultiStatus)
         $Response.Body.Results | Should -Contain 'Failed to deploy Edge for tenant B'
         Should -Invoke Write-LogMessage -Times 1 -Exactly -ParameterFilter {
-            $Sev -eq 'Warning' -and $message -like "*Partially deployed app 'Contoso Edge'*"
+            $Sev -eq 'Warning' -and $tenant -eq 'Global' -and $message -like "*Partially deployed app 'Contoso Edge'*"
         }
     }
 

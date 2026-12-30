@@ -23,6 +23,7 @@ BeforeAll {
     function Get-CIPPEdgeAppBody { [CmdletBinding()] param($Config) }
     function Set-CIPPAssignedApplication { [CmdletBinding()] param($GroupName, $ExcludeGroup, $ExcludeGroupIds, $ExcludeGroupNames, $Intent, $AppType, $ApplicationId, $TenantFilter, $GroupIds, $AssignmentMode, $AssignmentDirection, $APIName, $Headers, $AssignmentFilterName, $AssignmentFilterType, [switch]$AlsoAvailable) }
 
+    . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Find-CIPPAssignmentFilter.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/New-CIPPIntuneAppDeployment.ps1')
 
     $script:Tenant = 'contoso.onmicrosoft.com'
@@ -49,7 +50,12 @@ Describe 'New-CIPPIntuneAppDeployment group id forwarding' {
     BeforeEach {
         Mock -CommandName Write-LogMessage -MockWith { }
         # No app with this name exists yet, so the create path is taken.
-        Mock -CommandName New-GraphGetRequest -MockWith { @() }
+        Mock -CommandName New-GraphGetRequest -MockWith {
+            if ($uri -like '*assignmentFilters*') {
+                return @([pscustomobject]@{ id = 'filter-1'; displayName = 'Corp Devices' })
+            }
+            return @()
+        }
         Mock -CommandName Add-CIPPWinGetApp -MockWith { [pscustomobject]@{ Id = 'app-0001' } }
         Mock -CommandName Set-CIPPAssignedApplication -MockWith { }
     }
@@ -152,6 +158,34 @@ Describe 'New-CIPPIntuneAppDeployment group id forwarding' {
 
             Should -Invoke Set-CIPPAssignedApplication -Times 0 -Exactly
         }
+    }
+}
+
+Describe 'New-CIPPIntuneAppDeployment assignment filter validation' {
+    BeforeEach {
+        Mock -CommandName Write-LogMessage -MockWith { }
+        Mock -CommandName New-GraphGetRequest -MockWith { @() }
+        Mock -CommandName Add-CIPPWinGetApp -MockWith { [pscustomobject]@{ Id = 'app-0001' } }
+        Mock -CommandName Set-CIPPAssignedApplication -MockWith { }
+    }
+
+    It 'fails before creating the app when the filter does not exist' {
+        $AppConfig = New-QueuedStoreApp -Extra @{ AssignmentFilterName = 'Missing Filter'; AssignmentFilterType = 'exclude' }
+
+        { New-CIPPIntuneAppDeployment -AppConfig $AppConfig -TenantFilter $script:Tenant } |
+            Should -Throw -ExpectedMessage '*Missing Filter*'
+
+        Should -Invoke Add-CIPPWinGetApp -Times 0 -Exactly
+        Should -Invoke Set-CIPPAssignedApplication -Times 0 -Exactly
+    }
+
+    It 'validates an allLicensedUsers target against the filter before creating the app' {
+        $AppConfig = New-QueuedStoreApp -Extra @{ assignTo = 'allLicensedUsers'; AssignmentFilterName = 'Missing Filter' }
+
+        { New-CIPPIntuneAppDeployment -AppConfig $AppConfig -TenantFilter $script:Tenant } |
+            Should -Throw -ExpectedMessage '*Missing Filter*'
+
+        Should -Invoke Add-CIPPWinGetApp -Times 0 -Exactly
     }
 }
 

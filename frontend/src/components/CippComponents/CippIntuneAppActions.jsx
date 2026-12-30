@@ -1,6 +1,7 @@
 import { CippIcons } from '../../utils/icon-registry'
 import { useSettings } from '../../hooks/use-settings.js'
 import { isMultiTenant, tenantScope } from '../../utils/tenant-selection'
+import { assignmentFilterTypeOptions } from '../../utils/assignment-filters'
 
 const assignmentIntentOptions = [
   { label: 'Required', value: 'Required' },
@@ -15,11 +16,6 @@ const assignmentIntentOptions = [
 const assignmentModeOptions = [
   { label: 'Replace existing assignments', value: 'replace' },
   { label: 'Append to existing assignments', value: 'append' },
-]
-
-const assignmentFilterTypeOptions = [
-  { label: 'Include - Apply to devices matching filter', value: 'include' },
-  { label: 'Exclude - Apply to devices NOT matching filter', value: 'exclude' },
 ]
 
 const assignmentDirectionOptions = [

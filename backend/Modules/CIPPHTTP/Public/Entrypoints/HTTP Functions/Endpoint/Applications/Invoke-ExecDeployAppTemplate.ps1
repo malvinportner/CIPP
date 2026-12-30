@@ -85,7 +85,14 @@ function Invoke-ExecDeployAppTemplate {
                     }
                 }
                 $RequestBody | Add-Member -NotePropertyMembers $RequestProps -Force
-                if (-not [string]::IsNullOrWhiteSpace($OverrideAssignmentFilterName)) {
+                $EffectiveAssignTo = if ($OverrideAssignTo) { $OverrideAssignTo } else { $RequestBody.AssignTo }
+                if ($EffectiveAssignTo -eq 'On') {
+                    foreach ($Name in @($RequestBody.PSObject.Properties.Name)) {
+                        if ($Name -in @('AssignmentFilterName', 'AssignmentFilterType')) {
+                            $RequestBody.PSObject.Properties.Remove($Name)
+                        }
+                    }
+                } elseif (-not [string]::IsNullOrWhiteSpace($OverrideAssignmentFilterName)) {
                     # A new filter name replaces both keys; do not inherit the template's type.
                     $RequestBody | Add-Member -NotePropertyName 'AssignmentFilterName' -NotePropertyValue ([string]$OverrideAssignmentFilterName).Trim() -Force
                     $RequestBody | Add-Member -NotePropertyName 'AssignmentFilterType' -NotePropertyValue $(if ([string]$OverrideAssignmentFilterType -eq 'exclude') { 'exclude' } else { 'include' }) -Force

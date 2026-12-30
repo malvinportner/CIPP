@@ -226,6 +226,20 @@ describe('CippApplicationDeployDrawer', () => {
     expect(filterCall.queryKey).toContain('testdomain.com')
   }, 60000)
 
+  it('sends allLicensedUsers when assigning to all users', async () => {
+    const user = await openDrawer()
+    await pick(user, 'Select Application Type', 'Microsoft Edge')
+    await user.click(screen.getByRole('radio', { name: 'Assign to All Users' }))
+    await pick(user, 'Assignment Filter (Optional)', 'Corporate Devices')
+    await deploy(user)
+
+    await waitFor(() => expect(api.post.mutate).toHaveBeenCalledTimes(1))
+    const data = api.post.mutate.mock.calls[0][0].data
+    expect(data.AssignTo).toBe('allLicensedUsers')
+    expect(data.AssignmentFilterName).toBe('Corporate Devices')
+    expect(data.AssignmentFilterType).toBe('include')
+  }, 60000)
+
   it('defaults the filter mode to include', async () => {
     const user = await openDrawer()
     await pick(user, 'Select Application Type', 'Microsoft Edge')
@@ -307,6 +321,11 @@ describe('CippApplicationDeployDrawer', () => {
       'Select Application Type',
       'Win32 App (from an application template)'
     )
+    expect(
+      await screen.findByText(
+        /Leave blank to keep the filter saved in the template/
+      )
+    ).toBeInTheDocument()
     await pick(user, 'Application from a template', 'Agent (Tpl)')
     await pick(user, 'Assignment Filter (Optional)', 'Corporate Devices')
     await deploy(user)

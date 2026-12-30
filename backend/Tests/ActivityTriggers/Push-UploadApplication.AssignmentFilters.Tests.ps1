@@ -56,6 +56,7 @@ BeforeAll {
     function ConvertTo-CIPPODataFilterValue { param($Value) $Value }
 
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Get-CippBulkStatusCode.ps1')
+    . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Find-CIPPAssignmentFilter.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Tools/ConvertFrom-CippAppConfig.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Get-CIPPAppPackageSettingsHash.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/New-CIPPIntuneAppDeployment.ps1')

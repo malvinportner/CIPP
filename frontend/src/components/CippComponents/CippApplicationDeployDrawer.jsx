@@ -110,6 +110,9 @@ export const CippApplicationDeployDrawer = ({
   const isPackageApp = ['win32PackageApp', 'macOSPackageApp'].includes(
     applicationType?.value
   )
+  const keepTemplateFilterHelp = isPackageApp
+    ? ' Leave blank to keep the filter saved in the template.'
+    : ''
   const ChocosearchResults = ApiPostCall({})
 
   const winGetSearchResults = ApiPostCall({})
@@ -1170,7 +1173,7 @@ export const CippApplicationDeployDrawer = ({
                       labelField: (filter) => filter.displayName,
                       valueField: 'displayName',
                     }}
-                    helperText="Choose an Intune assignment filter from the selected tenant."
+                    helperText={`Choose an Intune assignment filter from the selected tenant.${keepTemplateFilterHelp}`}
                   />
                 ) : (
                   <CippFormComponent
@@ -1179,7 +1182,7 @@ export const CippApplicationDeployDrawer = ({
                     name="assignmentFilterName"
                     formControl={formControl}
                     disableVariables
-                    helperText="Use the filter's display name. Wildcards (*) are allowed, and the filter must exist in each selected tenant."
+                    helperText={`Use the filter's display name. Wildcards (*) are allowed, and the filter must exist in each selected tenant.${keepTemplateFilterHelp}`}
                   />
                 )}
               </Grid>

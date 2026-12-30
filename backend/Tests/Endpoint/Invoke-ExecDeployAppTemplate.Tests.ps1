@@ -144,5 +144,22 @@ Describe 'Invoke-ExecDeployAppTemplate' {
             $script:Queued[0].AssignmentFilterName | Should -Be 'Old Filter'
             $script:Queued[0].AssignmentFilterType | Should -Be 'exclude'
         }
+
+        It 'removes the template filter keys when Do Not Assign overrides the assignment' {
+            $Response = Invoke-ExecDeployAppTemplate -Request (New-DeployRequest @{ appName = 'Contoso Filtered'; AssignTo = 'On' }) -TriggerMetadata $null
+
+            $Response.StatusCode | Should -Be ([HttpStatusCode]::OK)
+            $script:Queued[0].assignTo | Should -Be 'On'
+            $script:Queued[0].PSObject.Properties.Name | Should -Not -Contain 'AssignmentFilterName'
+            $script:Queued[0].PSObject.Properties.Name | Should -Not -Contain 'AssignmentFilterType'
+        }
+
+        It 'ignores and removes a filter override alongside Do Not Assign' {
+            $Response = Invoke-ExecDeployAppTemplate -Request (New-DeployRequest @{ appName = 'Contoso Filtered'; AssignTo = 'On'; AssignmentFilterName = 'New Filter'; AssignmentFilterType = 'exclude' }) -TriggerMetadata $null
+
+            $Response.StatusCode | Should -Be ([HttpStatusCode]::OK)
+            $script:Queued[0].PSObject.Properties.Name | Should -Not -Contain 'AssignmentFilterName'
+            $script:Queued[0].PSObject.Properties.Name | Should -Not -Contain 'AssignmentFilterType'
+        }
     }
 }

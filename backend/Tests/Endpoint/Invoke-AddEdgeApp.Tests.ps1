@@ -7,14 +7,19 @@ BeforeAll {
     class HttpResponseContext { [int]$StatusCode; [object]$Body }
 
     function Resolve-CippBulkSelectedTenant { param($Request, $SelectedTenants) $SelectedTenants }
-    function New-GraphGetRequest { param($Uri, $tenantid) @() }
-    function New-GraphPostRequest { param($Uri, $tenantid, $Body, $Type) [pscustomobject]@{ id = 'edge-1' } }
+    function New-GraphGetRequest {
+        param($Uri, $tenantid)
+        if ($Uri -like '*assignmentFilters*') { return $script:Filters }
+        @()
+    }
+    function New-GraphPostRequest { param($Uri, $tenantid, $Body, $Type) $script:PostCount++; [pscustomobject]@{ id = 'edge-1' } }
     function Get-CIPPEdgeAppBody { param($Config) [pscustomobject]@{ '@odata.type' = '#microsoft.graph.windowsMicrosoftEdgeApp' } }
     function Set-CIPPAssignedApplication { param($GroupName, $ExcludeGroup, $ExcludeGroupIds, $ExcludeGroupNames, $Intent, $AppType, $ApplicationId, $TenantFilter, $GroupIds, $AssignmentMode, $AssignmentDirection, $APIName, $Headers, $AssignmentFilterName, $AssignmentFilterType) }
     function Write-LogMessage { param($headers, $API, $tenant, $message, $Sev, $LogData) }
     function Get-CippException { param($Exception) @{ NormalizedError = "$Exception" } }
 
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Get-CippBulkStatusCode.ps1')
+    . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Find-CIPPAssignmentFilter.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPHTTP/Public/Entrypoints/HTTP Functions/Endpoint/Applications/Invoke-AddEdgeApp.ps1')
 
     function New-EdgeRequest {
@@ -29,6 +34,8 @@ BeforeAll {
 
 Describe 'Invoke-AddEdgeApp assignment filter' {
     BeforeEach {
+        $script:PostCount = 0
+        $script:Filters = @([pscustomobject]@{ id = 'filter-1'; displayName = 'Corp Devices' })
         Mock Write-LogMessage { }
         Mock Set-CIPPAssignedApplication { }
     }
@@ -55,5 +62,14 @@ Describe 'Invoke-AddEdgeApp assignment filter' {
         Should -Invoke Set-CIPPAssignedApplication -Times 1 -Exactly -ParameterFilter {
             $null -eq $AssignmentFilterName -and $null -eq $AssignmentFilterType
         }
+    }
+
+    It 'fails before creating the app when the filter does not exist' {
+        $script:Filters = @()
+        $Response = Invoke-AddEdgeApp -Request (New-EdgeRequest @{ AssignmentFilterName = 'Missing Filter' })
+
+        $Response.StatusCode | Should -Be ([System.Net.HttpStatusCode]::InternalServerError)
+        $script:PostCount | Should -Be 0
+        Should -Invoke Set-CIPPAssignedApplication -Times 0 -Exactly
     }
 }

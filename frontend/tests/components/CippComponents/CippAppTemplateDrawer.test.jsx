@@ -101,8 +101,13 @@ describe('CippAppTemplateDrawer assignment filters', () => {
     const formControl = state.fields.appType.formControl
     const templateControl = state.fields.templateName.formControl
 
+    expect(state.fields.AssignmentFilterName).toBeUndefined()
     setCreateFields(formControl, {
       appType: { label: 'Store App', value: 'StoreApp' },
+    })
+    await waitFor(() => expect(state.fields.AssignmentFilterType).toBeDefined())
+    expect(state.fields.AssignmentFilterType.defaultValue).toBe('include')
+    setCreateFields(formControl, {
       applicationName: 'Contoso App',
       packagename: 'Contoso.App',
       AssignTo: 'AllDevices',

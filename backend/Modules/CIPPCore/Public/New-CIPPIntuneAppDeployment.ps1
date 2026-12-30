@@ -23,6 +23,7 @@ function New-CIPPIntuneAppDeployment {
     $AssignTo = $AppConfig.assignTo
     $AssignToIntent = $AppConfig.InstallationIntent
     $ExcludeGroup = $AppConfig.excludeGroup
+    $AssignmentFilterName = ([string]$AppConfig.AssignmentFilterName).Trim()
     $AppType = if ($AppConfig.type) { $AppConfig.type } else { 'Choco' }
 
     # Older templates may hold a Graph-read body (has an id); only Office/Edge can deploy from one.
@@ -130,6 +131,13 @@ function New-CIPPIntuneAppDeployment {
     if ($ApplicationList.displayname.count -ge 1) {
         Write-LogMessage -API $APIName -tenant $TenantFilter -message "$($AppConfig.Applicationname) exists. Skipping this application" -Sev 'Info'
         return $null
+    }
+
+    if ($AssignTo -and $AssignTo -ne 'On' -and $AssignmentFilterName) {
+        $MatchingFilter = Find-CIPPAssignmentFilter -Name $AssignmentFilterName -TenantFilter $TenantFilter
+        if (-not $MatchingFilter) {
+            throw "No assignment filter found matching the name: $AssignmentFilterName. Application was not deployed."
+        }
     }
 
     # Route to appropriate handler based on app type
@@ -429,9 +437,8 @@ function New-CIPPIntuneAppDeployment {
             # '@($null).Count' is 1, so test the value before counting it.
             if ($AppConfig.GroupIds -and @($AppConfig.GroupIds).Count -gt 0) { $AssignParams.GroupIds = @($AppConfig.GroupIds) }
             if ($AppConfig.ExcludeGroupIds -and @($AppConfig.ExcludeGroupIds).Count -gt 0) { $AssignParams.ExcludeGroupIds = @($AppConfig.ExcludeGroupIds) }
-            $AssignmentFilterName = [string]$AppConfig.AssignmentFilterName
-            if (-not [string]::IsNullOrWhiteSpace($AssignmentFilterName)) {
-                $AssignParams.AssignmentFilterName = $AssignmentFilterName.Trim()
+            if ($AssignmentFilterName) {
+                $AssignParams.AssignmentFilterName = $AssignmentFilterName
                 $AssignParams.AssignmentFilterType = if ([string]$AppConfig.AssignmentFilterType -eq 'exclude') { 'exclude' } else { 'include' }
             }
             Set-CIPPAssignedApplication @AssignParams

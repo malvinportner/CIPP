@@ -40,12 +40,25 @@ describe('Application Templates page Deploy Template action', () => {
     api.post = postResult()
   })
 
-  it('offers filter override fields', () => {
+  it('offers filter override fields that hide under Do Not Assign', () => {
     const action = getDeployAction()
-    const fieldNames = action.fields.map((field) => field.name)
+    const filterName = action.fields.find(
+      (field) => field.name === 'AssignmentFilterName'
+    )
+    const filterType = action.fields.find(
+      (field) => field.name === 'AssignmentFilterType'
+    )
 
-    expect(fieldNames).toContain('AssignmentFilterName')
-    expect(fieldNames).toContain('AssignmentFilterType')
+    expect(filterName).toBeDefined()
+    expect(filterType).toBeDefined()
+    expect(filterName.condition).toEqual({
+      field: 'AssignTo',
+      compareType: 'isNot',
+      compareValue: 'On',
+      clearOnHide: false,
+    })
+    expect(filterType.condition).toEqual(filterName.condition)
+    expect(filterType.defaultValue).toBe('include')
   })
 
   it('omits filter keys when no filter override is entered', () => {

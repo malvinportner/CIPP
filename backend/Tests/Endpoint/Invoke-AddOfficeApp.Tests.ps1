@@ -7,8 +7,12 @@ BeforeAll {
     class HttpResponseContext { [int]$StatusCode; [object]$Body }
 
     function Resolve-CippBulkSelectedTenant { param($Request, $SelectedTenants) $SelectedTenants }
-    function New-GraphGetRequest { param($Uri, $tenantid) @() }
-    function New-GraphPostRequest { param($Uri, $tenantid, $Body, $Type) [pscustomobject]@{ id = 'office-1' } }
+    function New-GraphGetRequest {
+        param($Uri, $tenantid)
+        if ($Uri -like '*assignmentFilters*') { return $script:Filters }
+        @()
+    }
+    function New-GraphPostRequest { param($Uri, $tenantid, $Body, $Type) $script:PostCount++; [pscustomobject]@{ id = 'office-1' } }
     function Get-CIPPOfficeAppBody {
         [CmdletBinding()]
         param($Config)
@@ -19,6 +23,7 @@ BeforeAll {
     function Get-CippException { param($Exception) @{ NormalizedError = "$Exception" } }
 
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Get-CippBulkStatusCode.ps1')
+    . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Find-CIPPAssignmentFilter.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPHTTP/Public/Entrypoints/HTTP Functions/Endpoint/Applications/Invoke-AddOfficeApp.ps1')
 
     function New-OfficeRequest {
@@ -33,6 +38,8 @@ BeforeAll {
 
 Describe 'Invoke-AddOfficeApp assignment filter' {
     BeforeEach {
+        $script:PostCount = 0
+        $script:Filters = @([pscustomobject]@{ id = 'filter-1'; displayName = 'Corp Devices' })
         Mock Write-LogMessage { }
         Mock Set-CIPPAssignedApplication { }
     }
@@ -59,5 +66,14 @@ Describe 'Invoke-AddOfficeApp assignment filter' {
         Should -Invoke Set-CIPPAssignedApplication -Times 1 -Exactly -ParameterFilter {
             $null -eq $AssignmentFilterName -and $null -eq $AssignmentFilterType
         }
+    }
+
+    It 'fails before creating the app when the filter does not exist' {
+        $script:Filters = @()
+        $Response = Invoke-AddOfficeApp -Request (New-OfficeRequest @{ AssignmentFilterName = 'Missing Filter' })
+
+        $Response.StatusCode | Should -Be ([System.Net.HttpStatusCode]::InternalServerError)
+        $script:PostCount | Should -Be 0
+        Should -Invoke Set-CIPPAssignedApplication -Times 0 -Exactly
     }
 }

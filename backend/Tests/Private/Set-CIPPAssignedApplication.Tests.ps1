@@ -13,6 +13,7 @@ BeforeAll {
     function Write-LogMessage { [CmdletBinding()] param($message, $tenant, $API, $tenantId, $headers, $user, $sev, $Sev2, $LogData) }
     function Get-CippException { [CmdletBinding()] param($Exception) }
 
+    . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Find-CIPPAssignmentFilter.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Set-CIPPAssignedApplication.ps1')
 
     $script:Tenant = 'contoso.onmicrosoft.com'
@@ -115,6 +116,33 @@ Describe 'Set-CIPPAssignedApplication include target' {
                 $null -eq $Target.deviceAndAppManagementAssignmentFilterType
             }
         }
+
+        It 'assigns the All Users target for <GroupName>' -ForEach @(
+            @{ GroupName = 'AllUsers' }
+            @{ GroupName = 'allLicensedUsers' }
+        ) {
+            $null = Set-CIPPAssignedApplication -GroupName $GroupName -AssignmentFilterName 'CIPPTestWin' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant -AssignmentMode 'replace'
+
+            Should -Invoke New-GraphGetRequest -Times 0 -Exactly -ParameterFilter { $uri -like '*/groups?*' }
+            Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
+                $Targets = @(($body | ConvertFrom-Json).mobileAppAssignments.target)
+                $Targets.Count -eq 1 -and
+                $Targets[0].'@odata.type' -eq '#microsoft.graph.allLicensedUsersAssignmentTarget' -and
+                $Targets[0].deviceAndAppManagementAssignmentFilterId -eq 'filter-1' -and
+                $Targets[0].deviceAndAppManagementAssignmentFilterType -eq 'include'
+            }
+        }
+
+        It 'keeps explicit group ids ahead of the allLicensedUsers keyword' {
+            $null = Set-CIPPAssignedApplication -GroupName 'allLicensedUsers' -GroupIds @($script:SalesId) -AssignmentFilterName 'CIPPTestWin' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant -AssignmentMode 'replace'
+
+            Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
+                $Targets = @(($body | ConvertFrom-Json).mobileAppAssignments.target)
+                $Targets.Count -eq 1 -and
+                $Targets[0].'@odata.type' -eq '#microsoft.graph.groupAssignmentTarget' -and
+                $Targets[0].groupId -eq $script:SalesId
+            }
+        }
     }
 
     Context 'assignment settings by app type' {
@@ -162,6 +190,42 @@ Describe 'Set-CIPPAssignedApplication include target' {
         }
     }
 
+    Context 'filter name matching' {
+        BeforeEach {
+            Mock -CommandName New-GraphGetRequest -ParameterFilter { $uri -like '*/assignmentFilters' } -MockWith {
+                @(
+                    [PSCustomObject]@{ id = 'wildcard-match'; displayName = 'Corp Devices' }
+                    [PSCustomObject]@{ id = 'bracket-match'; displayName = '[Corp] Windows' }
+                    [PSCustomObject]@{ id = 'exact-match'; displayName = 'Corp' }
+                )
+            }
+        }
+
+        It 'matches a bracketed display name literally' {
+            $null = Set-CIPPAssignedApplication -GroupName 'Sales Users' -AssignmentFilterName '[Corp] Windows' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant
+
+            Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
+                ($body | ConvertFrom-Json).mobileAppAssignments.target.deviceAndAppManagementAssignmentFilterId -eq 'bracket-match'
+            }
+        }
+
+        It 'prefers an exact name match over an earlier wildcard match' {
+            $null = Set-CIPPAssignedApplication -GroupName 'Sales Users' -AssignmentFilterName 'Corp' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant
+
+            Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
+                ($body | ConvertFrom-Json).mobileAppAssignments.target.deviceAndAppManagementAssignmentFilterId -eq 'exact-match'
+            }
+        }
+
+        It 'still supports wildcard filter names' {
+            $null = Set-CIPPAssignedApplication -GroupName 'Sales Users' -AssignmentFilterName 'Corp*' -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant
+
+            Should -Invoke New-GraphPOSTRequest -Times 1 -Exactly -ParameterFilter {
+                ($body | ConvertFrom-Json).mobileAppAssignments.target.deviceAndAppManagementAssignmentFilterId -eq 'wildcard-match'
+            }
+        }
+    }
+
     Context 'also available to all users' {
         It 'adds an Available All Users assignment next to Required All Devices in the same call' {
             $null = Set-CIPPAssignedApplication -GroupName 'AllDevices' -AlsoAvailable -ApplicationId 'app-1' -Intent 'Required' -AppType 'win32Lob' -TenantFilter $script:Tenant
@@ -200,6 +264,7 @@ Describe 'Set-CIPPAssignedApplication include target' {
 
         It 'adds nothing when <GroupName> already targets All Users' -ForEach @(
             @{ GroupName = 'AllUsers'; Count = 1 }
+            @{ GroupName = 'allLicensedUsers'; Count = 1 }
             @{ GroupName = 'AllDevicesAndUsers'; Count = 2 }
         ) {
             $null = Set-CIPPAssignedApplication -GroupName $GroupName -AlsoAvailable -ApplicationId 'app-1' -Intent 'Required' -TenantFilter $script:Tenant -AssignmentMode 'replace'

@@ -26,8 +26,7 @@ function Set-CIPPAssignedApplication {
         if (-not [string]::IsNullOrWhiteSpace($AssignmentFilterName)) {
             $AssignmentFilterName = ([string]$AssignmentFilterName).Trim()
             Write-Information "Looking up assignment filter by name: $AssignmentFilterName"
-            $AllFilters = New-GraphGetRequest -uri 'https://graph.microsoft.com/beta/deviceManagement/assignmentFilters' -tenantid $TenantFilter
-            $MatchingFilter = $AllFilters | Where-Object { $_.displayName -like $AssignmentFilterName } | Select-Object -First 1
+            $MatchingFilter = Find-CIPPAssignmentFilter -Name $AssignmentFilterName -TenantFilter $TenantFilter
 
             if ($MatchingFilter) {
                 $ResolvedFilterId = $MatchingFilter.id
@@ -76,7 +75,7 @@ function Set-CIPPAssignedApplication {
         # name of a picked group, and a group called 'AllDevices' must still resolve to that group.
         $AssignmentTarget = if ($GroupIds -and @($GroupIds).Count -gt 0) { 'GroupIds' } else { $GroupName }
         $MobileAppAssignment = switch ($AssignmentTarget) {
-            'AllUsers' {
+            { $_ -in 'AllUsers', 'allLicensedUsers' } {
                 @(@{
                         '@odata.type' = '#microsoft.graph.mobileAppAssignment'
                         target        = @{

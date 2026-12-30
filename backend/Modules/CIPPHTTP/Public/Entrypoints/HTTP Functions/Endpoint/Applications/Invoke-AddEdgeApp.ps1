@@ -25,6 +25,11 @@ function Invoke-AddEdgeApp {
         try {
             $ExistingEdge = New-GraphGetRequest -Uri 'https://graph.microsoft.com/beta/deviceAppManagement/mobileApps' -tenantid $Tenant | Where-Object { $_.'@odata.type' -eq '#microsoft.graph.windowsMicrosoftEdgeApp' }
             if (!$ExistingEdge) {
+                if ($AssignTo -and $AssignTo -ne 'On' -and $AssignmentFilterName) {
+                    if (-not (Find-CIPPAssignmentFilter -Name $AssignmentFilterName -TenantFilter $Tenant)) {
+                        throw "No assignment filter found matching the name: $AssignmentFilterName. Application was not deployed."
+                    }
+                }
                 $ObjBody = Get-CIPPEdgeAppBody -Config $Request.Body
                 if (-not $ObjBody) {
                     throw 'No Edge configuration could be built from the supplied settings.'
